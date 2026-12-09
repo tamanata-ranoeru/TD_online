@@ -1,0 +1,4 @@
+# Windows で clone してもシェルスクリプトの改行を LF のままにする
+# (CRLF になるとコンテナ内で bash が動かない)
+*.sh text eol=lf
+.devcontainer/Dockerfile text eol=lf

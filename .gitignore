@@ -1,0 +1,5 @@
+# 秘密情報
+.devcontainer/.env
+
+# Claude Code の個人設定
+.claude/settings.local.json

@@ -1,0 +1,56 @@
+{
+  // ==========================================================
+  // このプロジェクト用の開発コンテナ
+  //   [共通]   どのプロジェクトでも揃える部分(Claude の環境が動く条件)
+  //   [個別]   プロジェクトに合わせて自由に変える部分
+  // ==========================================================
+  "name": "TD_online",                                   // [個別] 表示名
+
+  "build": { "dockerfile": "Dockerfile" },             // [個別] エンジンやツールは Dockerfile に書く
+  "remoteUser": "vscode",
+
+  "features": {
+    // [共通] Claude Code 本体
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    // [個別] 必要に応じて追加・削除
+    "ghcr.io/devcontainers/features/node:1": {}
+  },
+
+  "initializeCommand": "mkdir -p ${localEnv:HOME}/.claude-devcontainer",
+  "mounts": [
+    // [共通] Obsidian vault(ホストの環境変数 OBSIDIAN_GAME_VAULT のパスを /vault に)
+    "source=${localEnv:OBSIDIAN_GAME_VAULT},target=/vault,type=bind",
+    // [共通] Claude のログイン情報・プラグインを再ビルド後も残す
+    "source=${localEnv:HOME}/.claude-devcontainer,target=/home/vscode/.claude,type=bind"
+  ],
+
+  // [共通] API キーは .devcontainer/.env から(git に入れない)
+  "runArgs": ["--env-file", "${localWorkspaceFolder}/.devcontainer/.env"],
+
+  "containerEnv": {
+    "TZ": "Asia/Tokyo",
+    // [共通] Claude の設定リポジトリ(非公開)。アカウント名入りの URL にする
+    "CLAUDE_ENV_REPO": "https://github.com/tamanata-ranoeru/claude-env.git",
+    "CLAUDE_ENV_MARKETPLACE": "claude-env",
+    "CLAUDE_ENV_PLUGINS": "game-studio",
+    // [共通] Obsidian 記録 Hook の設定
+    "OBSIDIAN_VAULT": "/vault",
+    "OBSIDIAN_LOG_SUBDIR": "Claude Logs/game",
+    "OBSIDIAN_LOG_PER_PROJECT": "1",
+    "OBSIDIAN_LOG_ENV": "game"
+  },
+
+  // [共通] 初回作成時: ツールの確認
+  "postCreateCommand": "bash .devcontainer/post-create.sh",
+  // [共通] VS Code 接続時: Claude のプラグインを入れる(Git の認証情報が使えるのは接続後のため)
+  "postAttachCommand": "bash .devcontainer/post-attach.sh",
+
+  "customizations": {
+    "vscode": {
+      "extensions": ["anthropic.claude-code"],
+      "settings": {
+        "git.autofetch": false
+      }
+    }
+  }
+}
