@@ -18,28 +18,28 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 | 対象 | 書き方 | 例 |
 |---|---|---|
-| 変数・関数・メソッド | camelCase | `spawnEnemy`, `towerCount` |
-| クラス・型・interface・enum | PascalCase | `Tower`, `EnemyState` |
+| 変数・関数・メソッド | camelCase | `spawnEnemy`, `bulletCount` |
+| クラス・型・interface・enum | PascalCase | `Player`, `EnemyState` |
 | 定数(モジュール直下の変わらない値) | UPPER_SNAKE_CASE | `MAX_PLAYERS`, `TICK_RATE` |
 | ファイル | kebab-case | `enemy-spawner.ts` |
 | 真偽値 | `is` / `has` / `can` で始める | `isAlive`, `canAfford` |
 
 - 略語も単語として扱う: `PeerId`, `httpUrl`(`PeerID`, `HTTPURL` にしない)
-- interface に `I` を付けない(`ITower` にしない)
+- interface に `I` を付けない(`IPlayer` にしない)
 
 ## 型
 
 - `any` を使わない。わからない値は `unknown` で受けて、確かめてから使う
-- 通信で受け取ったデータは信用しない。型を確かめてから使う
+- 通信で受け取ったデータは、型を確かめてから使う(壊れたデータで落ちないため。チート対策ではない)
 - 型アサーション(`as`)と non-null アサーション(`!`)はなるべく使わない
 - オブジェクトの形は `type` で書く。クラスに実装させる約束事だけ `interface` にする
 - 種類で分かれるデータは、`kind` などの共通の項目で区別する型(判別共用体)にする
 
   ```ts
   type GameEvent =
-    | { kind: "spawn"; enemyId: number; pathId: number; tick: number }
-    | { kind: "damage"; enemyId: number; amount: number }
-    | { kind: "kill"; enemyId: number; byPlayer: PlayerId };
+    | { kind: "enemyKilled"; enemyId: number; tick: number }
+    | { kind: "coinPicked"; coinId: number; playerId: PlayerId; tick: number }
+    | { kind: "playerExploded"; playerId: PlayerId; x: number; y: number; tick: number };
   ```
 
 - `enum` は使わず、文字列リテラルの共用体か `as const` のオブジェクトにする
@@ -68,18 +68,23 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 計算結果がどのブラウザでも同じになるようにする
 
-ホストと他のプレイヤーが、同じ出来事から同じ敵の位置を計算するため。
+敵の位置や弾の動きを送らずに、各ブラウザが同じ計算で求めるため。
 
 - 時間は固定の刻み(tick)で進める。`Date.now()` や `requestAnimationFrame` の経過時間をシミュレーションに使わない
 - 乱数は `Math.random()` を使わず、シード付きの乱数を使う
-- `src/sim/` では `Math.sin` などの三角関数を使わない(ブラウザによって結果がわずかに違うことがある)。経路は事前に計算した点の列で表す
+- `src/sim/` では `Math.sin` などの三角関数を使わない(ブラウザによって結果がわずかに違うことがある)。弾の向きなどは事前に計算した表を使う
 
 ### 通信
 
 - 送るメッセージは判別共用体で定義し、1 か所(`src/net/messages.ts`)にまとめる
-- 他のプレイヤーからの操作は、ホストが必ず確かめる(所持金が足りるか、置ける場所か)
+- 報告が「本人が決める」「ホストが決める」のどちらに当たるかは `docs/ARCHITECTURE.md` に従う
+  - 本人が決めるもの(位置・体力・自爆・お金を拾った)は、ホストは確かめずにそのまま受け入れる
+  - ホストが決めるもの(強化の購入など)は、ホストが所持金などを確かめる。これはずれを防ぐためで、チート対策ではない
+- チートは防がない。友達同士で遊ぶ前提なので、不正な報告を見つける仕組みは作らない
 
 ## テスト
+
+方針は `docs/TESTING.md`。
 
 - テストファイルは対象と同じフォルダに `*.test.ts` で置く
 - `src/sim/` に手を入れたら、そのテストを書く
