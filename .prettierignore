@@ -1,0 +1,7 @@
+# 文書は手で整える(Prettier は表の幅をそろえ直してしまう)
+*.md
+docs/
+.devcontainer/
+assets/
+dist/
+package-lock.json

@@ -58,10 +58,19 @@ TD_online/
 
 ## 開発コマンド
 
-<!-- エンジンが決まったら書く。例:
-- 実行: godot --path .
-- テスト: godot --headless -s addons/gut/gut_cmdln.gd
--->
+| コマンド | すること |
+|---|---|
+| `npm install` | 依存を入れる(最初に 1 回) |
+| `npm run dev` | 開発サーバーを起動する |
+| `npm test` | テストを 1 回走らせる |
+| `npm run test:watch` | ファイルを変えるたびにテストを走らせる |
+| `npm run bench` | 速さを測る(`*.bench.ts`) |
+| `npm run lint` | 型・ESLint・Prettier の確認。コミット前に `npm test` と一緒に通す |
+| `npm run format` | Prettier で整形する |
+| `npm run build` | 公開用にビルドする(`dist/`) |
+
+- 依存の向き(上の「依存の向き」)と、sim で `Math.random`・`Date.now`・三角関数などを使わない決まりは、ESLint(`eslint.config.js`)が見張る
+- Markdown(`docs/` など)は Prettier の対象外。表を手で整えるため
 
 ## このプロジェクト固有のルール
 

@@ -1,0 +1,9 @@
+// Vitest Snapshot v1, https://vitest.dev/guide/snapshot.html
+
+exports[`createRng > 列の値が変わっていない(ブラウザ・版をまたいで同じであることの確認) 1`] = `
+[
+  900869,
+  490944,
+  646450,
+]
+`;
