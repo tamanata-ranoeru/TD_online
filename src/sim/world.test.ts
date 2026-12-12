@@ -56,6 +56,18 @@ describe("敵", () => {
     expect(world.phase.kind).toBe("lost");
   });
 
+  it("負けた後は、前の位置が今の位置にそろう(描画が止まって見える)", () => {
+    const world = testWorld();
+    const player = player0(world);
+    world.base.hp = 1;
+    placeEnemy(world, "small", world.base.x, world.base.y + 15);
+    run(world, 1, { moveX: 1, moveY: 0, isButtonDown: false });
+    expect(world.phase.kind).toBe("lost");
+    expect(player.prevX).not.toBe(player.x);
+    run(world, 1);
+    expect(player.prevX).toBe(player.x);
+  });
+
   it("ぶつかったプレイヤーは自爆の予兆に入る", () => {
     const world = testWorld();
     const player = player0(world);

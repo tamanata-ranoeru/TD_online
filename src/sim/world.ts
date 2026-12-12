@@ -106,6 +106,11 @@ function rememberPrevious(body: Body): void {
  */
 export function step(world: World, inputs: readonly PlayerInput[]): void {
   world.events = [];
+  // 試合が止まっている間(強化の時間・勝ち負けの後)も前の位置をそろえる。
+  // そろえないと、描画の補間が最後の 1 tick 分を行ったり来たりして、ガクガク見える
+  [...world.players, ...world.enemies, ...world.bombs].forEach(
+    rememberPrevious,
+  );
   const { phase } = world;
   if (phase.kind === "won" || phase.kind === "lost") return;
   world.tick += 1;
@@ -114,9 +119,6 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
     return;
   }
 
-  [...world.players, ...world.enemies, ...world.bombs].forEach(
-    rememberPrevious,
-  );
   world.waveTick += 1;
   spawnDueEnemies(world);
 
