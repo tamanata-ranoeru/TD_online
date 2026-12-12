@@ -36,6 +36,7 @@ TD_online/
 │   ├── NETWORK.md      送るメッセージの一覧と送り方
 │   ├── CODING_STYLE.md コーディング規約(コードを書く前に読む)
 │   ├── TESTING.md      テストの方針
+│   ├── TODO.md         やることの一覧
 │   └── specs/          仕様書。ルール全体は specs/rules.md、最初に作る範囲は specs/mvp.md
 ├── STYLE_GUIDE.md      このゲームの絵と音のルール
 ├── assets/             素材。Vite の publicDir にしてそのまま配信する
