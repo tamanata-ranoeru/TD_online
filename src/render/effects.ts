@@ -27,11 +27,17 @@ export function createEffects() {
   return {
     layer,
 
-    add(events: readonly GameEvent[]): void {
+    /** isNear: その場所の爆発で画面を揺らすか(画面の外の爆発では揺らさない) */
+    add(
+      events: readonly GameEvent[],
+      isNear: (x: number, y: number) => boolean,
+    ): void {
       for (const event of events) {
         if (event.kind === "explosion") {
           effects.push({ ...event, kind: "explosion", age: 0 });
-          shake = Math.min(SHAKE_MAX, shake + SHAKE_PER_EXPLOSION);
+          if (isNear(event.x, event.y)) {
+            shake = Math.min(SHAKE_MAX, shake + SHAKE_PER_EXPLOSION);
+          }
         } else if (event.kind === "landing") {
           effects.push({ ...event, kind: "landing", age: 0 });
         }

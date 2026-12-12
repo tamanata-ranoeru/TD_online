@@ -1,5 +1,12 @@
 import { circlesOverlap, distanceSquared, enemiesInCircle } from "./collision";
-import { damageEnemy } from "./enemies";
+import {
+  bombRadius,
+  damageEnemy,
+  detonate,
+  explode,
+  killEnemy,
+  type Blast,
+} from "./explosions";
 import { createFlight, flightPosition } from "./flight";
 import { isVulnerable, startTelegraph } from "./life";
 import { bombBlast, landingMultiplier, throwDistance } from "./stats";
@@ -71,10 +78,17 @@ export function tryGrab(world: World, player: Player): void {
       target.bomb.carry = holding;
       player.held = { kind: "bomb", id: target.bomb.id };
       return;
-    case "enemy":
-      target.enemy.carry = holding;
-      player.held = { kind: "enemy", id: target.enemy.id };
+    case "enemy": {
+      const { enemy } = target;
+      enemy.carry = holding;
+      enemy.vx = 0;
+      enemy.vy = 0;
+      // 爆弾ネズミは、つかむと導火線に火がつく(一度ついたら消えない)
+      const fuse = world.config.enemies[enemy.kind].grabFuseTicks;
+      if (fuse !== null) enemy.fuseLeft ??= fuse;
+      player.held = { kind: "enemy", id: enemy.id };
       return;
+    }
     case "rack": {
       const slot = world.rack[target.index];
       if (slot === undefined) return;
@@ -82,6 +96,7 @@ export function tryGrab(world: World, player: Player): void {
       slot.refillLeft = world.config.rack.refillTicks;
       const bomb: Bomb = {
         id: world.nextId++,
+        kind: "bomb",
         x: player.x,
         y: player.y,
         z: world.config.player.carryHeight,
@@ -117,15 +132,16 @@ export function throwHeld(world: World, player: Player): void {
   player.held = null;
   if (body === undefined) return;
   body.carry = { kind: "flying", flight: flightFor(world, player) };
-  if ("fuseLeft" in body) body.ownerId = player.id;
+  if ("ownerId" in body) body.ownerId = player.id;
 }
 
 export type ThrowPreview = {
   /** 今投げたときの飛び方 */
   flight: Flight;
-  /** 着地したときに巻き込む範囲(爆弾なら爆発の範囲、敵なら着地の衝撃の範囲) */
+  /** 着地したときに巻き込む範囲(爆発する物なら爆発の範囲、敵なら着地の衝撃の範囲) */
   impactRadius: number;
-  isBomb: boolean;
+  /** 着地点か、その後で爆発する物か */
+  isExplosive: boolean;
 };
 
 /** 持っている物を今投げたら、どこに落ちてどこまで巻き込むか。何も持っていなければ null */
@@ -134,14 +150,24 @@ export function throwPreview(
   player: Player,
 ): ThrowPreview | null {
   if (player.held === null || player.life.kind === "dead") return null;
-  const isBomb = player.held.kind === "bomb";
-  return {
-    flight: flightFor(world, player),
-    impactRadius: isBomb
-      ? bombBlast(world, player.id).radius
-      : world.config.throwing.enemyLandingRadius,
-    isBomb,
-  };
+  const body = findHeld(world, player.held);
+  if (body === undefined) return null;
+  const flight = flightFor(world, player);
+  if ("ownerId" in body) {
+    const radius =
+      body.kind === "barrel"
+        ? world.config.barrel.explosionRadius
+        : bombBlast(world, player.id).radius;
+    return { flight, impactRadius: radius, isExplosive: true };
+  }
+  const { explosion } = world.config.enemies[body.kind];
+  return explosion === null
+    ? {
+        flight,
+        impactRadius: world.config.throwing.enemyLandingRadius,
+        isExplosive: false,
+      }
+    : { flight, impactRadius: explosion.radius, isExplosive: true };
 }
 
 /** 持っている人が自爆したときなど。その場に落とす */
@@ -152,8 +178,8 @@ export function dropHeld(world: World, player: Player): void {
   if (body === undefined) return;
   body.carry = { kind: "free" };
   body.z = 0;
-  // 落ちたのも着地として、カウントを始める
-  if ("fuseLeft" in body && body.fuseLeft === null) {
+  // 落ちたのも着地として、時限爆弾はカウントを始める
+  if ("ownerId" in body && body.kind === "bomb" && body.fuseLeft === null) {
     body.fuseLeft = world.config.bomb.fuseTicks;
   }
 }
@@ -182,7 +208,9 @@ export function updateFlights(world: World): void {
     if (!at.hasLanded) continue;
     bomb.carry = { kind: "free" };
     bomb.z = 0;
-    bomb.fuseLeft ??= world.config.bomb.fuseTicks;
+    // 樽は着地で爆発する。時限爆弾は着地してからカウントを始める
+    if (bomb.kind === "barrel") explode(world, detonate(world, bomb));
+    else bomb.fuseLeft ??= world.config.bomb.fuseTicks;
   }
 
   for (const enemy of [...world.enemies]) {
@@ -193,7 +221,13 @@ export function updateFlights(world: World): void {
     if (!at.hasLanded) continue;
     enemy.carry = { kind: "free" };
     enemy.z = 0;
-    landEnemy(world, enemy, flight.throwerId);
+    if (world.config.enemies[enemy.kind].explosion !== null) {
+      // 爆弾ネズミは着地で爆発する
+      const blast = killEnemy(world, enemy);
+      if (blast !== null) explode(world, blast);
+    } else {
+      landEnemy(world, enemy, flight.throwerId);
+    }
   }
 }
 
@@ -207,15 +241,22 @@ function landEnemy(world: World, enemy: Enemy, throwerId: number): void {
     y: enemy.y,
     radius: enemyLandingRadius,
   });
+  const blasts: Blast[] = [];
+  const hit = (target: Enemy) => {
+    const blast = damageEnemy(world, target, damage);
+    if (blast !== null) blasts.push(blast);
+  };
   for (const other of enemiesInCircle(
     world,
     enemy.x,
     enemy.y,
     enemyLandingRadius,
   )) {
-    if (other !== enemy) damageEnemy(world, other, damage);
+    if (other !== enemy) hit(other);
   }
-  damageEnemy(world, enemy, damage);
+  hit(enemy);
+  // 着地の衝撃で倒れた爆弾ネズミが爆発する
+  for (const blast of blasts) explode(world, blast);
 }
 
 /**
@@ -229,7 +270,7 @@ export function hitPlayersWithFlyingObjects(world: World): void {
     for (const bomb of world.bombs) {
       if (bomb.carry.kind !== "flying") continue;
       if (bomb.carry.flight.throwerId === player.id) continue;
-      const r = world.config.bomb.radius;
+      const r = bombRadius(world, bomb);
       if (!circlesOverlap(player.x, player.y, playerRadius, bomb.x, bomb.y, r))
         continue;
       startTelegraph(world, player);

@@ -19,6 +19,7 @@ import { createWorld, step } from "./world";
 function groundBomb(world: World, x: number, y: number, fuseLeft = 99): Bomb {
   const bomb: Bomb = {
     id: world.nextId++,
+    kind: "bomb",
     x,
     y,
     z: 0,
@@ -42,9 +43,12 @@ describe("敵", () => {
     const world = testWorld();
     // プレイヤーは拠点の上にいるので、ぶつからないよう下から歩かせる
     const enemy = placeEnemy(world, "small", world.base.x, world.base.y + 30);
+    const distance = () =>
+      Math.hypot(enemy.x - world.base.x, enemy.y - world.base.y);
+    const before = distance();
     run(world, 1);
-    expect(enemy.y).toBeCloseTo(world.base.y + 29);
-    run(world, 20);
+    expect(distance()).toBeLessThan(before);
+    run(world, 40);
     expect(world.enemies).toHaveLength(0);
     expect(world.base.hp).toBe(9);
   });
@@ -82,11 +86,12 @@ describe("爆発", () => {
   it("範囲の敵にダメージを与え、倒れた敵はお金を落とす。拠点は減らない", () => {
     const world = testWorld();
     const near = placeEnemy(world, "small", 50, 50);
-    const big = placeEnemy(world, "big", 60, 50);
+    const tough = placeEnemy(world, "small", 60, 50);
+    tough.hp = 10;
     explode(world, { x: world.base.x, y: world.base.y, radius: 30, damage: 4 });
     explode(world, { x: 50, y: 50, radius: 30, damage: 4 });
-    expect(world.enemies).toEqual([big]);
-    expect(big.hp).toBe(6);
+    expect(world.enemies).toEqual([tough]);
+    expect(tough.hp).toBe(6);
     expect(world.coins).toHaveLength(1);
     expect(world.coins[0]).toMatchObject({ x: near.x, y: near.y, value: 1 });
     expect(world.base.hp).toBe(10);
@@ -180,7 +185,7 @@ describe("つかむ・投げる", () => {
     expect(throwPreview(world, player)).toBeNull();
     run(world, 1, press);
     const preview = throwPreview(world, player);
-    expect(preview?.isBomb).toBe(true);
+    expect(preview?.isExplosive).toBe(true);
     expect(preview?.impactRadius).toBe(30);
 
     run(world, 15);
@@ -198,14 +203,6 @@ describe("つかむ・投げる", () => {
     expect(player.held?.kind).toBe("enemy");
     run(world, 5, press);
     expect(player.life.kind).toBe("alive");
-  });
-
-  it("大きい敵はつかめない", () => {
-    const world = testWorld();
-    const player = player0(world);
-    placeEnemy(world, "big", player.x + 15, player.y);
-    run(world, 1, press);
-    expect(player.held).toBeNull();
   });
 
   it("投げた敵は着地で自分と周りの敵にダメージを与える", () => {

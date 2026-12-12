@@ -6,6 +6,7 @@ import {
   type Application,
   type Texture,
 } from "pixi.js";
+import { SCREEN_HEIGHT, SCREEN_WIDTH, TICK_RATE } from "../data";
 import {
   bombBlast,
   flightPosition,
@@ -14,14 +15,17 @@ import {
   type Body,
   type GameEvent,
   type Player,
+  type Terrain,
   type World,
 } from "../sim";
-import { TICK_RATE } from "../data";
 import { createEffects } from "./effects";
+import { createOverlay, type View } from "./overlay";
 import type { Textures } from "./sprites";
 
-/** プレイヤーごとの色(自分がわかるように) */
+/** プレイヤーごとの色(STYLE_GUIDE.md のスカーフの色: 赤・青・黄・緑) */
 const PLAYER_COLORS = [0xff6b6b, 0x4dabf7, 0xffd43b, 0x69db7c];
+const playerColor = (id: number): number =>
+  PLAYER_COLORS[id % PLAYER_COLORS.length] ?? 0xffffff;
 
 /** 予兆の間に、体がふくらむ大きさ */
 const TELEGRAPH_GROW = 0.5;
@@ -30,6 +34,14 @@ const TELEGRAPH_GROW = 0.5;
 const PREVIEW_DOTS = 9;
 /** 置いてある爆弾の爆発の範囲を出し始める、残りの秒数 */
 const BLAST_WARNING_SECONDS = 1.2;
+
+/** 画面が自分を追いかける速さ(1 フレームで残りの距離のこの割合だけ近づく) */
+const CAMERA_FOLLOW = 0.2;
+/** 画面の外の爆発でも揺らす、画面の縁からの距離 */
+const SHAKE_MARGIN = 60;
+
+/** 種の山がいちばん小さくなったときの大きさ(体力 0 のとき) */
+const BASE_MIN_SCALE = 0.6;
 
 const lerp = (from: number, to: number, t: number): number =>
   from + (to - from) * t;
@@ -77,18 +89,63 @@ function centered(texture: Texture): Sprite {
   return sprite;
 }
 
+/** 地面と壁。地形は変わらないので 1 回だけ描く */
+function drawTerrain(ground: Graphics, terrain: Terrain): void {
+  const { tileSize, cols, rows } = terrain;
+  ground.clear();
+  ground.rect(0, 0, terrain.width, terrain.height).fill(0x4f7a3a);
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (terrain.walls[r * cols + c] === 1) continue;
+      const x = c * tileSize;
+      const y = r * tileSize;
+      // 床: 少し色を変えたマスと、草の点。画面が動いているのがわかるように
+      if ((c + r) % 2 === 0) {
+        ground.rect(x, y, tileSize, tileSize).fill(0x4a7336);
+      }
+      const seed = (c * 73 + r * 151) % 97;
+      ground
+        .rect(x + (seed % 17), y + ((seed * 7) % 17), 1, 2)
+        .fill(0x6b9a4a)
+        .rect(x + ((seed * 3) % 15) + 2, y + ((seed * 5) % 13) + 4, 1, 1)
+        .fill(0x3a5c2a);
+    }
+  }
+  // 壁(岩): 影・本体・明るい縁
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      if (terrain.walls[r * cols + c] !== 1) continue;
+      const x = c * tileSize;
+      const y = r * tileSize;
+      ground
+        .rect(x, y + 2, tileSize, tileSize - 2)
+        .fill(0x2a2a22)
+        .rect(x, y, tileSize, tileSize - 2)
+        .fill(0x8a8070)
+        .rect(x, y, tileSize, 2)
+        .fill(0xb0a690)
+        .rect(x + 4, y + 7, 3, 2)
+        .fill(0x6e6656)
+        .rect(x + 12, y + 11, 4, 2)
+        .fill(0x6e6656);
+    }
+  }
+}
+
 export type Scene = {
-  /** viewerId は、この画面で操作している人。投げる先の印はその人の分だけ出す */
+  /** viewerId は、この画面で操作している人。画面はその人を追いかけ、投げる先の印もその人の分だけ出す */
   draw(world: World, alpha: number, viewerId: number): void;
   addEvents(events: readonly GameEvent[]): void;
 };
 
 /** sim の世界を読んで描く。世界は書き換えない */
 export function createScene(app: Application, textures: Textures): Scene {
+  /** マップ全体。カメラに合わせて動かす */
   const root = new Container();
   app.stage.addChild(root);
 
   const ground = new Graphics();
+  let drawnTerrain: Terrain | null = null;
   root.addChild(ground);
   const shadows = new Container();
   const statics = new Container();
@@ -103,6 +160,10 @@ export function createScene(app: Application, textures: Textures): Scene {
   root.addChild(shadows, statics, coins, marks, actors, labels, arcs);
   const effects = createEffects();
   root.addChild(effects.layer);
+
+  /** 画面に固定して描くもの。カメラでは動かさない */
+  const overlay = createOverlay(Math.max(1, app.stage.scale.x));
+  app.stage.addChild(overlay.layer);
 
   const baseSprite = centered(textures.base);
   const baseBar = new Graphics();
@@ -131,10 +192,35 @@ export function createScene(app: Application, textures: Textures): Scene {
     return container;
   });
 
+  let camera: { x: number; y: number } | null = null;
+  let lastView: View = {
+    x: 0,
+    y: 0,
+    width: SCREEN_WIDTH,
+    height: SCREEN_HEIGHT,
+  };
+
   const drawShadow = (key: number, x: number, y: number, z: number): void => {
     if (z <= 0.5) return;
     const shadow = shadowPool.get(key);
     shadow.position.set(x, y + 3);
+  };
+
+  /** 点滅の色。残りが少ないほど速く赤く光る */
+  const fuseTint = (world: World, fuseLeft: number): number => {
+    const period = Math.max(2, Math.floor(fuseLeft / 6));
+    return Math.floor(world.tick / period) % 2 === 0 ? 0xff5050 : 0xffffff;
+  };
+
+  const drawFuseLabel = (
+    id: number,
+    fuseLeft: number,
+    x: number,
+    y: number,
+  ): void => {
+    const label = fusePool.get(id);
+    label.text = String(Math.ceil(fuseLeft / TICK_RATE));
+    label.position.set(x, y - 9);
   };
 
   const drawPlayer = (world: World, player: Player, alpha: number): void => {
@@ -145,7 +231,7 @@ export function createScene(app: Application, textures: Textures): Scene {
     container.zIndex = y;
     const [body, aim] = container.children;
     if (body instanceof Sprite) {
-      body.tint = PLAYER_COLORS[player.id % PLAYER_COLORS.length] ?? 0xffffff;
+      body.tint = playerColor(player.id);
       body.scale.set(1);
       body.alpha = 1;
       if (player.life.kind === "telegraph") {
@@ -176,7 +262,7 @@ export function createScene(app: Application, textures: Textures): Scene {
     const dx = shown.x - player.x;
     const dy = shown.y - player.y;
     const { flight } = preview;
-    const color = preview.isBomb ? 0xff8c2a : 0xd0d8e8;
+    const color = preview.isExplosive ? 0xff8c2a : 0xd0d8e8;
     for (let i = 1; i < PREVIEW_DOTS; i += 1) {
       const at = flightPosition(
         world,
@@ -198,32 +284,73 @@ export function createScene(app: Application, textures: Textures): Scene {
       .stroke({ color: 0xffffff, width: 1, alpha: 0.9 });
   };
 
+  /** 画面が映す範囲。自分を追いかけ、マップの端で止まる。死んでいる間は拠点へ */
+  const updateCamera = (
+    world: World,
+    alpha: number,
+    viewerId: number,
+  ): View => {
+    const viewer = world.players.find((p) => p.id === viewerId);
+    const target =
+      viewer === undefined || viewer.life.kind === "dead"
+        ? world.base
+        : screenPosition(viewer, alpha);
+    const { width, height } = world.terrain;
+    const goal = {
+      x: Math.min(
+        Math.max(target.x - SCREEN_WIDTH / 2, 0),
+        width - SCREEN_WIDTH,
+      ),
+      y: Math.min(
+        Math.max(target.y - SCREEN_HEIGHT / 2, 0),
+        height - SCREEN_HEIGHT,
+      ),
+    };
+    camera ??= { ...goal };
+    camera.x += (goal.x - camera.x) * CAMERA_FOLLOW;
+    camera.y += (goal.y - camera.y) * CAMERA_FOLLOW;
+    return {
+      x: camera.x,
+      y: camera.y,
+      width: SCREEN_WIDTH,
+      height: SCREEN_HEIGHT,
+    };
+  };
+
   return {
     addEvents(events) {
-      effects.add(events);
+      // 画面の外で起きた爆発では揺らさない
+      const view = lastView;
+      const isNear = (x: number, y: number): boolean =>
+        x > view.x - SHAKE_MARGIN &&
+        y > view.y - SHAKE_MARGIN &&
+        x < view.x + view.width + SHAKE_MARGIN &&
+        y < view.y + view.height + SHAKE_MARGIN;
+      effects.add(events, isNear);
+      overlay.add(events);
     },
 
     draw(world, alpha, viewerId) {
-      const { width, height } = world.config.field;
+      if (drawnTerrain !== world.terrain) {
+        drawTerrain(ground, world.terrain);
+        drawnTerrain = world.terrain;
+        camera = null;
+      }
       marks.clear();
       arcs.clear();
-      ground.clear().rect(0, 0, width, height).fill(0x1b2433);
-      for (let gx = 0; gx < width; gx += 24) {
-        ground.rect(gx, 0, 1, height).fill({ color: 0x223047 });
-      }
-      for (let gy = 0; gy < height; gy += 24) {
-        ground.rect(0, gy, width, 1).fill({ color: 0x223047 });
-      }
 
       const { base } = world;
-      baseSprite.position.set(base.x, base.y);
-      const barWidth = 30;
       const ratio = Math.max(0, base.hp / world.config.base.hp);
+      baseSprite.position.set(base.x, base.y);
+      // 種が盗まれるほど山が小さくなる
+      baseSprite.scale.set(lerp(BASE_MIN_SCALE, 1, ratio));
+      const barWidth = 50;
+      const barY = base.y - world.config.base.radius - 8;
       baseBar
         .clear()
-        .rect(base.x - barWidth / 2, base.y - 14, barWidth, 3)
+        .rect(base.x - barWidth / 2, barY, barWidth, 3)
         .fill(0x3a1010)
-        .rect(base.x - barWidth / 2, base.y - 14, barWidth * ratio, 3)
+        .rect(base.x - barWidth / 2, barY, barWidth * ratio, 3)
         .fill(ratio > 0.3 ? 0x51cf66 : 0xff6b6b);
 
       world.rack.forEach((slot, index) => {
@@ -251,29 +378,35 @@ export function createScene(app: Application, textures: Textures): Scene {
         const { x, y, z } = screenPosition(enemy, alpha);
         const sprite = enemyPool.get(enemy.id);
         sprite.texture =
-          enemy.kind === "big" ? textures.bigEnemy : textures.smallEnemy;
+          enemy.kind === "bomber" ? textures.bomberEnemy : textures.smallEnemy;
         sprite.position.set(x, y - z);
         sprite.zIndex = y + z;
+        sprite.tint = 0xffffff;
         drawShadow(enemy.id, x, y, z);
+        if (enemy.fuseLeft !== null) {
+          sprite.tint = fuseTint(world, enemy.fuseLeft);
+          drawFuseLabel(enemy.id, enemy.fuseLeft, x, y - z);
+        }
       }
 
       for (const bomb of world.bombs) {
         const { x, y, z } = screenPosition(bomb, alpha);
         const sprite = bombPool.get(bomb.id);
+        sprite.texture =
+          bomb.kind === "barrel" ? textures.barrel : textures.bomb;
         sprite.position.set(x, y - z);
         sprite.zIndex = y + z + 1;
         drawShadow(bomb.id, x, y, z);
         sprite.tint = 0xffffff;
         if (bomb.fuseLeft !== null) {
-          // 残りが少ないほど速く赤く光る
-          const period = Math.max(2, Math.floor(bomb.fuseLeft / 6));
-          if (Math.floor(world.tick / period) % 2 === 0) sprite.tint = 0xff5050;
-          const label = fusePool.get(bomb.id);
-          label.text = String(Math.ceil(bomb.fuseLeft / TICK_RATE));
-          label.position.set(x, y - z - 9);
+          sprite.tint = fuseTint(world, bomb.fuseLeft);
+          drawFuseLabel(bomb.id, bomb.fuseLeft, x, y - z);
           // 爆発が近づいたら、巻き込む範囲を出す(逃げる・巻き込む判断のため)
           if (bomb.fuseLeft <= BLAST_WARNING_SECONDS * TICK_RATE && z <= 0.5) {
-            const { radius } = bombBlast(world, bomb.ownerId);
+            const radius =
+              bomb.kind === "barrel"
+                ? world.config.barrel.explosionRadius
+                : bombBlast(world, bomb.ownerId).radius;
             marks
               .circle(x, y, radius)
               .stroke({ color: 0xff5050, width: 1, alpha: 0.7 });
@@ -292,8 +425,16 @@ export function createScene(app: Application, textures: Textures): Scene {
       fusePool.sweep();
       playerPool.sweep();
 
+      const view = updateCamera(world, alpha, viewerId);
+      lastView = view;
       const shake = effects.draw();
-      root.position.set(shake.x, shake.y);
+      // 拡大後の 1 ピクセル単位に丸める。丸めないと、ドット絵が揺れて見える
+      const scale = Math.max(1, app.stage.scale.x);
+      root.position.set(
+        Math.round((shake.x - view.x) * scale) / scale,
+        Math.round((shake.y - view.y) * scale) / scale,
+      );
+      overlay.draw(world, view, viewerId, playerColor);
     },
   };
 }

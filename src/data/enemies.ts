@@ -1,6 +1,7 @@
-import { perSecond } from "./game-config";
+import { perSecond, seconds } from "./game-config";
 
-export type EnemyKind = "small" | "big";
+/** small: 子分のネズミ、bomber: 爆弾ネズミ(爆発する敵) */
+export type EnemyKind = "small" | "bomber";
 
 export type EnemyStats = {
   hp: number;
@@ -12,24 +13,32 @@ export type EnemyStats = {
   /** 拠点に着いたときのダメージ */
   baseDamage: number;
   canBeGrabbed: boolean;
+  /** 倒されたとき・導火線が燃え尽きたときの爆発。爆発しない敵は null */
+  explosion: { radius: number; damage: number } | null;
+  /** つかまれると導火線に火がつき、この時間で爆発する。火がつかない敵は null */
+  grabFuseTicks: number | null;
 };
 
 export const ENEMIES: Record<EnemyKind, EnemyStats> = {
   small: {
     hp: 2,
-    speed: perSecond(18),
+    speed: perSecond(30),
     radius: 5,
     money: 1,
     baseDamage: 1,
     canBeGrabbed: true,
+    explosion: null,
+    grabFuseTicks: null,
   },
-  big: {
-    hp: 10,
-    speed: perSecond(10),
-    radius: 9,
-    money: 5,
-    baseDamage: 5,
-    canBeGrabbed: false,
+  bomber: {
+    hp: 2,
+    speed: perSecond(24),
+    radius: 6,
+    money: 3,
+    baseDamage: 3,
+    canBeGrabbed: true,
+    explosion: { radius: 40, damage: 4 },
+    grabFuseTicks: seconds(2),
   },
 };
 

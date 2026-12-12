@@ -14,7 +14,8 @@ export type WaveDef = {
   groupIntervalTicks: number;
   /** 1 つの群れの数 */
   smallPerGroup: number;
-  bigPerGroup: number;
+  /** 爆弾ネズミ(爆発する敵) */
+  bomberPerGroup: number;
   /** 群れの広がり(半径)。1 回の爆発で何体も巻き込める密度にする(rules.md) */
   groupSpread: number;
   /** ウェーブの最後のこの時間は、新しい群れを出さない */
@@ -23,39 +24,77 @@ export type WaveDef = {
 
 export const WAVES: readonly WaveDef[] = [
   {
-    durationTicks: seconds(40),
-    sides: ["top"],
-    groupIntervalTicks: seconds(3),
-    smallPerGroup: 8,
-    bigPerGroup: 0,
-    groupSpread: 16,
-    quietTicksAtEnd: seconds(6),
-  },
-  {
     durationTicks: seconds(50),
-    sides: ["left", "right"],
-    groupIntervalTicks: seconds(2.5),
-    smallPerGroup: 12,
-    bigPerGroup: 1,
-    groupSpread: 18,
-    quietTicksAtEnd: seconds(6),
+    sides: ["top"],
+    groupIntervalTicks: seconds(3.5),
+    smallPerGroup: 8,
+    bomberPerGroup: 1,
+    groupSpread: 16,
+    quietTicksAtEnd: seconds(12),
   },
   {
     durationTicks: seconds(60),
+    sides: ["left", "right"],
+    groupIntervalTicks: seconds(3),
+    smallPerGroup: 12,
+    bomberPerGroup: 2,
+    groupSpread: 18,
+    quietTicksAtEnd: seconds(14),
+  },
+  {
+    durationTicks: seconds(70),
     sides: ["top", "bottom", "left", "right"],
-    groupIntervalTicks: seconds(1.5),
+    groupIntervalTicks: seconds(1.8),
     smallPerGroup: 16,
-    bigPerGroup: 2,
+    bomberPerGroup: 3,
     groupSpread: 20,
-    quietTicksAtEnd: seconds(6),
+    quietTicksAtEnd: seconds(14),
   },
 ];
 
-/** 拠点。画面の真ん中にある */
+/** 拠点(巣穴と種の山)。マップの真ん中にある。プレイヤーは上を歩けない */
 export const BASE = {
   hp: 50,
-  radius: 14,
+  radius: 32,
 };
 
-/** 敵が出てくる位置の、画面の端からのはみ出し */
+/** 敵が出てくる位置の、マップの端からのはみ出し */
 export const SPAWN_MARGIN = 12;
+
+/** 地形のマスの大きさ(ドット) */
+export const TILE_SIZE = 20;
+
+/**
+ * 最初のステージの地形。1 文字が 1 マス(TILE_SIZE ドット四方)。
+ * '.' 床、'#' 壁(敵もプレイヤーも通れない。投げた物は越える)、'b' 火薬樽(床の上に置く)。
+ * 拠点はマップの真ん中。拠点の周りと爆弾棚の前は床にしておく(rules.md の「地形」)
+ */
+export const STAGE_LAYOUT: readonly string[] = [
+  "................................................",
+  "...................##......##...................",
+  "...................##......##...................",
+  "....##................b..b................##....",
+  "....##....................................##....",
+  "............#########......#########............",
+  "............#......................#............",
+  "............#......................#............",
+  "............#.b..................b.#............",
+  "............#......................#............",
+  "............#......................#............",
+  ".........b............................b.........",
+  "......##................................##......",
+  "......##................................##......",
+  "................................................",
+  ".........b............................b.........",
+  "............#......................#............",
+  "............#......................#............",
+  "............#.b..................b.#............",
+  "............#......................#............",
+  "............#......................#............",
+  "............#########......#########............",
+  "....##....................................##....",
+  "....##................b..b................##....",
+  "...................##......##...................",
+  "...................##......##...................",
+  "................................................",
+];

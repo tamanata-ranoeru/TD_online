@@ -145,9 +145,9 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
         showOverlay(
           "title",
           `<h1>TD_online</h1>
-           <p>四方から来る敵から、真ん中の拠点を守ろう</p>
+           <p>四方から来る泥棒ネズミから、真ん中の種の山を守ろう</p>
            <p>移動: WASD / 矢印キー<br>つかむ: スペース(押している間持つ)<br>投げる: 離す</p>
-           <p>爆弾は拠点の下の棚にある。敵や爆風に当たると、一拍おいて自爆する</p>
+           <p>爆弾は巣穴の四方の棚にある。爆弾ネズミと火薬樽も投げられる<br>敵や爆風に当たると、一拍おいて自爆する</p>
            <button>スペースで開始</button>`,
         );
         return;

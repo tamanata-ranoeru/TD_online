@@ -1,6 +1,7 @@
 import type { EnemyKind, UpgradeKind } from "../data";
 import type { SimConfig } from "./config";
 import type { Rng } from "./rng";
+import type { Terrain } from "./terrain";
 
 /** 投げられて飛んでいる途中の様子。位置は投げた tick からの経過で決まる */
 export type Flight = {
@@ -31,15 +32,25 @@ export type Body = {
   prevZ: number;
 };
 
-export type Enemy = Body & {
-  id: number;
-  kind: EnemyKind;
-  hp: number;
-  carry: Carry;
-};
+/** 爆風で吹き飛んでいる速さ(1 tick あたり)。止まっていれば 0 */
+export type Knock = { vx: number; vy: number };
+
+export type Enemy = Body &
+  Knock & {
+    id: number;
+    kind: EnemyKind;
+    hp: number;
+    carry: Carry;
+    /** 導火線の残り。火がついていなければ null(爆弾ネズミはつかまれると火がつく) */
+    fuseLeft: number | null;
+  };
+
+/** bomb: 棚の時限爆弾、barrel: 火薬樽(導火線はなく、着地か誘爆で爆発する) */
+export type BombKind = "bomb" | "barrel";
 
 export type Bomb = Body & {
   id: number;
+  kind: BombKind;
   carry: Carry;
   /** 爆発までの残り。着地するまでは null(rules.md: 着地してからカウント) */
   fuseLeft: number | null;
@@ -63,25 +74,26 @@ export type Life =
   | { kind: "telegraph"; ticksLeft: number }
   | { kind: "dead"; ticksLeft: number };
 
-export type Player = Body & {
-  id: number;
-  /** 投げる向き。最後に進んだ向き(長さ 1) */
-  facingX: number;
-  facingY: number;
-  wasButtonDown: boolean;
-  /** 味方に投げられているか(MVP の 1 人用では、いつも自由) */
-  carry: Carry;
-  life: Life;
-  /** 振りかぶりの残り。0 なら振りかぶっていない */
-  windupLeft: number;
-  invincibleLeft: number;
-  held: HeldRef | null;
-  money: number;
-  levels: Record<UpgradeKind, number>;
-  /** 強化の候補。買ったものは null */
-  candidates: (UpgradeKind | null)[];
-  isReady: boolean;
-};
+export type Player = Body &
+  Knock & {
+    id: number;
+    /** 投げる向き。最後に進んだ向き(長さ 1) */
+    facingX: number;
+    facingY: number;
+    wasButtonDown: boolean;
+    /** 味方に投げられているか(MVP の 1 人用では、いつも自由) */
+    carry: Carry;
+    life: Life;
+    /** 振りかぶりの残り。0 なら振りかぶっていない */
+    windupLeft: number;
+    invincibleLeft: number;
+    held: HeldRef | null;
+    money: number;
+    levels: Record<UpgradeKind, number>;
+    /** 強化の候補。買ったものは null */
+    candidates: (UpgradeKind | null)[];
+    isReady: boolean;
+  };
 
 export type RackSlot = { isFilled: boolean; refillLeft: number };
 
@@ -97,6 +109,8 @@ export type Spawn = { tick: number; kind: EnemyKind; x: number; y: number };
 /** その tick に起きたこと。描画の演出に使う */
 export type GameEvent =
   | { kind: "explosion"; x: number; y: number; radius: number }
+  /** 連鎖の数が増えた(2 以上) */
+  | { kind: "chain"; count: number }
   | { kind: "landing"; x: number; y: number; radius: number }
   | { kind: "enemyKilled"; x: number; y: number }
   | { kind: "coinPicked"; playerId: number; value: number }
@@ -111,6 +125,9 @@ export type World = {
   /** ウェーブが始まってからの tick 数 */
   waveTick: number;
   spawns: Spawn[];
+  terrain: Terrain;
+  /** 今続いている連鎖。ticksLeft が 0 になったら途切れて count が 0 に戻る */
+  chain: { count: number; ticksLeft: number };
   enemyHpMultiplier: number;
   /** 人数に合わせた、群れが出る間隔の倍率 */
   groupIntervalMultiplier: number;

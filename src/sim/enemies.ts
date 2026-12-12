@@ -1,4 +1,5 @@
 import { enemyRadius } from "./collision";
+import { moveCircle, walkTarget } from "./terrain";
 import type { Enemy, HeldRef, Spawn, World } from "./types";
 
 export function spawnEnemy(world: World, spawn: Spawn): void {
@@ -15,6 +16,9 @@ export function spawnEnemy(world: World, spawn: Spawn): void {
     prevZ: 0,
     hp: stats.hp * world.enemyHpMultiplier,
     carry: { kind: "free" },
+    fuseLeft: null,
+    vx: 0,
+    vy: 0,
   });
 }
 
@@ -44,38 +48,36 @@ export function removeEnemy(world: World, enemy: Enemy): void {
   releaseFromHolder(world, { kind: "enemy", id: enemy.id });
 }
 
-/** 敵の体力を減らす。0 になったら消して、その場にお金を落とす */
-export function damageEnemy(world: World, enemy: Enemy, damage: number): void {
-  if (!world.enemies.includes(enemy)) return;
-  enemy.hp -= damage;
-  if (enemy.hp > 0) return;
-  removeEnemy(world, enemy);
-  world.coins.push({
-    id: world.nextId++,
-    x: enemy.x,
-    y: enemy.y,
-    value: world.config.enemies[enemy.kind].money,
-  });
-  world.events.push({ kind: "enemyKilled", x: enemy.x, y: enemy.y });
-}
-
-/** 自由な敵を拠点へ進める。拠点に着いたら拠点の体力を減らして消える */
+/**
+ * 自由な敵を、道順の地図に沿って拠点へ進める。吹き飛んでいる間は歩かない。
+ * 拠点に着いたら拠点の体力を減らして消える(種を盗んで帰る)
+ */
 export function moveEnemies(world: World): void {
   const { base } = world;
   for (const enemy of [...world.enemies]) {
     if (enemy.carry.kind !== "free") continue;
+    if (enemy.vx !== 0 || enemy.vy !== 0) continue;
     const stats = world.config.enemies[enemy.kind];
-    const dx = base.x - enemy.x;
-    const dy = base.y - enemy.y;
-    const distance = Math.hypot(dx, dy);
-    if (distance <= world.config.base.radius + enemyRadius(world, enemy)) {
+    const toBase = Math.hypot(base.x - enemy.x, base.y - enemy.y);
+    if (toBase <= world.config.base.radius + enemyRadius(world, enemy)) {
       base.hp = Math.max(0, base.hp - stats.baseDamage);
       world.events.push({ kind: "baseHit", damage: stats.baseDamage });
       removeEnemy(world, enemy);
       continue;
     }
+    const target = walkTarget(world.terrain, enemy.x, enemy.y, base);
+    const dx = target.x - enemy.x;
+    const dy = target.y - enemy.y;
+    const distance = Math.hypot(dx, dy);
+    if (distance === 0) continue;
     const step = Math.min(stats.speed, distance);
-    enemy.x += (dx / distance) * step;
-    enemy.y += (dy / distance) * step;
+    // 道順の地図どおりなら壁には当たらない。投げられた先などで道がないときのため、壁で止める
+    moveCircle(
+      world.terrain,
+      enemy,
+      (dx / distance) * step,
+      (dy / distance) * step,
+      enemyRadius(world, enemy),
+    );
   }
 }

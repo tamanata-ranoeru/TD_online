@@ -1,3 +1,5 @@
+import { pushOutOfBase } from "./explosions";
+import { landingPoint } from "./terrain";
 import type { Flight, World } from "./types";
 
 /** 飛んでいる物の、ある tick の位置。tick は小数でもよい(描画の補間に使う) */
@@ -19,7 +21,10 @@ export function flightPosition(
   };
 }
 
-/** 投げる。着地点はフィールドの中に収める */
+/**
+ * 投げる。着地点はマップの中に収める。壁の上なら手前の床、拠点の上なら拠点の縁に落とす
+ * (投げた物は壁と拠点を越えて飛ぶが、上には乗らない)
+ */
 export function createFlight(
   world: World,
   from: { x: number; y: number; z: number },
@@ -27,13 +32,18 @@ export function createFlight(
   distance: number,
   throwerId: number,
 ): Flight {
-  const { width, height } = world.config.field;
+  const { width, height } = world.terrain;
+  const to = landingPoint(world.terrain, from, {
+    x: clamp(from.x + direction.x * distance, 0, width - 0.01),
+    y: clamp(from.y + direction.y * distance, 0, height - 0.01),
+  });
+  pushOutOfBase(world, to, 0);
   return {
     fromX: from.x,
     fromY: from.y,
     fromZ: from.z,
-    toX: clamp(from.x + direction.x * distance, 0, width),
-    toY: clamp(from.y + direction.y * distance, 0, height),
+    toX: to.x,
+    toY: to.y,
     startTick: world.tick,
     durationTicks: world.config.throwing.flightTicks,
     throwerId,

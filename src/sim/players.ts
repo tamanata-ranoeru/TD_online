@@ -1,22 +1,47 @@
-import { circlesOverlap, enemyRadius } from "./collision";
-import { explode } from "./explosions";
+import { circlesOverlap, distanceSquared, enemyRadius } from "./collision";
+import { explode, pushOutOfBase } from "./explosions";
 import { clamp } from "./flight";
 import { isVulnerable, startTelegraph } from "./life";
 import { moveSpeed, respawnTicks, selfDestructBlast } from "./stats";
+import { moveCircle } from "./terrain";
 import { dropHeld, throwHeld, tryGrab } from "./throwing";
 import type { Player, PlayerInput, World } from "./types";
 
-/** 復活する場所。拠点の上 */
+/** 復活する場所の候補。拠点の縁の、斜め 4 か所(四辺の爆弾棚の間) */
+const RESPAWN_DIRECTIONS = [
+  { x: -1, y: -1 },
+  { x: 1, y: -1 },
+  { x: -1, y: 1 },
+  { x: 1, y: 1 },
+];
+
+/**
+ * 復活する場所。拠点の縁のうち、いちばん近い敵がいちばん遠い所(rules.md: 近くに敵のいない場所)。
+ * 同じ所に重ならないよう、人ごとに少しずらす
+ */
 export function respawnPoint(
   world: World,
   player: Player,
 ): { x: number; y: number } {
-  const spread = world.config.player.radius * 3;
+  const distance =
+    (world.config.base.radius + world.config.player.radius * 3) / Math.SQRT2;
+  let best = { x: world.base.x, y: world.base.y - distance };
+  let bestSafety = -1;
+  for (const dir of RESPAWN_DIRECTIONS) {
+    const x = world.base.x + dir.x * distance;
+    const y = world.base.y + dir.y * distance;
+    let safety = Infinity;
+    for (const enemy of world.enemies) {
+      safety = Math.min(safety, distanceSquared(x, y, enemy.x, enemy.y));
+    }
+    if (safety > bestSafety) {
+      best = { x, y };
+      bestSafety = safety;
+    }
+  }
+  const spread = world.config.player.radius * 2.5;
   const offset = (player.id - (world.players.length - 1) / 2) * spread;
-  return {
-    x: world.base.x + offset,
-    y: world.base.y - world.config.base.radius - world.config.player.radius * 2,
-  };
+  return { x: best.x + offset, y: best.y };
 }
 
 /**
@@ -61,9 +86,12 @@ function move(world: World, player: Player, input: PlayerInput): void {
   const dx = input.moveX * scale;
   const dy = input.moveY * scale;
   const speed = moveSpeed(world, player);
-  const { width, height } = world.config.field;
-  player.x = clamp(player.x + dx * speed, 0, width);
-  player.y = clamp(player.y + dy * speed, 0, height);
+  const radius = world.config.player.radius;
+  moveCircle(world.terrain, player, dx * speed, dy * speed, radius);
+  pushOutOfBase(world, player, radius);
+  const { width, height } = world.terrain;
+  player.x = clamp(player.x, radius, width - radius);
+  player.y = clamp(player.y, radius, height - radius);
   player.facingX = input.moveX / length;
   player.facingY = input.moveY / length;
 }
@@ -96,7 +124,14 @@ function selfDestruct(world: World, player: Player): void {
 
 export function respawn(world: World, player: Player): void {
   const at = respawnPoint(world, player);
-  Object.assign(player, { x: at.x, y: at.y, prevX: at.x, prevY: at.y });
+  Object.assign(player, {
+    x: at.x,
+    y: at.y,
+    prevX: at.x,
+    prevY: at.y,
+    vx: 0,
+    vy: 0,
+  });
   player.life = { kind: "alive" };
   player.invincibleLeft = world.config.player.invincibleTicks;
 }

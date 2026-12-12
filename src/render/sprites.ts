@@ -40,33 +40,39 @@ function fromRows(rows: string[], palette: Record<string, string>): Texture {
   });
 }
 
-/** 丸い体。縁取り・体・つや・目 */
-function blob(
-  radius: number,
-  colors: { outline: string; body: string; shine: string },
-  isAngry: boolean,
-): Texture {
+/** 巣穴と種の山(拠点)。土の山に巣穴の口と、ひまわりの種 */
+function seedPile(radius: number): Texture {
   const size = radius * 2 + 1;
   return pixelTexture(size, size, (paint) => {
     for (let y = 0; y < size; y++) {
       for (let x = 0; x < size; x++) {
         const d = Math.hypot(x - radius, y - radius);
         if (d > radius + 0.3) continue;
-        paint(x, y, d > radius - 0.9 ? colors.outline : colors.body);
+        const isEdge = d > radius - 1.2;
+        // 上が明るい土の山
+        const light = (radius - (y - radius)) / (radius * 2);
+        const body =
+          light > 0.6 ? "#b08a5a" : light > 0.35 ? "#9a7548" : "#7d5c38";
+        paint(x, y, isEdge ? "#3d2a18" : body);
       }
     }
-    const shine = Math.max(1, Math.round(radius / 3));
-    paint(radius - shine, radius - shine - 1, colors.shine);
-    paint(radius - shine - 1, radius - shine, colors.shine);
-    const eyeY = radius;
-    const eyeDx = Math.max(1, Math.round(radius / 2.5));
-    for (const dx of [-eyeDx, eyeDx]) {
-      paint(radius + dx, eyeY, "#ffffff");
-      paint(radius + dx, eyeY + 1, "#101018");
+    // 巣穴の口
+    const holeY = Math.round(radius * 1.35);
+    for (let y = -4; y <= 4; y++) {
+      for (let x = -7; x <= 7; x++) {
+        if ((x * x) / 49 + (y * y) / 16 > 1) continue;
+        paint(radius + x, holeY + y, y < -2 ? "#3d2a18" : "#1a120a");
+      }
     }
-    if (isAngry) {
-      paint(radius - eyeDx - 1, eyeY - 1, colors.outline);
-      paint(radius + eyeDx + 1, eyeY - 1, colors.outline);
+    // ひまわりの種(決まった位置に散らす)
+    for (let i = 0; i < 26; i++) {
+      const angle = i * 2.39996;
+      const r = Math.sqrt(i / 26) * radius * 0.75;
+      const sx = Math.round(radius + Math.cos(angle) * r);
+      const sy = Math.round(radius * 0.8 + Math.sin(angle) * r * 0.7);
+      if (Math.hypot(sx - radius, sy - holeY) < 9) continue;
+      paint(sx, sy, "#1e1e24");
+      paint(sx, sy + 1, "#e8e4d8");
     }
   });
 }
@@ -75,33 +81,72 @@ export type Textures = ReturnType<typeof createTextures>;
 
 export function createTextures() {
   return {
-    /** 白で描いて、プレイヤーごとの色を tint で付ける */
+    /** ハムスター。白で描いて、プレイヤーごとの色を tint で付ける */
     player: fromRows(
       [
-        "...KKKKK...",
-        "..KWWWWWK..",
-        ".KWWWWWWWK.",
-        ".KWEWWWEWK.",
-        ".KWEWWWEWK.",
-        "..KWWWWWK..",
-        ".KKWWWWWKK.",
-        "KWKWWWWWKWK",
-        "K.KWWWWWK.K",
-        "..KWWKWWK..",
-        "..KWK.KWK..",
-        "..KK...KK..",
+        "..KK....KK..",
+        ".KPWK..KWPK.",
+        ".KWWWKKWWWK.",
+        "KWWWWWWWWWWK",
+        "KWWEWWWWEWWK",
+        "KWCWWKKWWCWK",
+        "KWWWWWWWWWWK",
+        ".KWWWWWWWWK.",
+        ".KWWWWWWWWK.",
+        "..KWKKKKWK..",
+        "..KK....KK..",
       ],
-      { K: "#1a1a24", W: "#ffffff", E: "#1a1a24" },
+      { K: "#1a1a24", W: "#ffffff", E: "#1a1a24", P: "#ffc0c8", C: "#ffb0b0" },
     ),
-    smallEnemy: blob(
-      5,
-      { outline: "#1d4d2a", body: "#4fbf5a", shine: "#b6f5a8" },
-      false,
+    /** 子分のネズミ。青みがかった灰色、ピンクの長いしっぽ、緑の風呂敷 */
+    smallEnemy: fromRows(
+      [
+        ".KK..........",
+        "KPPK...KKKK..",
+        "KPGGK.KFfFFK.",
+        ".KGGGKFFFfFK.",
+        "KEGGGGKFfFFK.",
+        "KGGGGGGKKKK..",
+        "NKGGGGGGGGK..",
+        ".KKGGGGKGGKTT",
+        "..KK..KK.KK.T",
+      ],
+      {
+        K: "#1a1a24",
+        G: "#7f8fa6",
+        P: "#f4a7b9",
+        E: "#101018",
+        N: "#f4a7b9",
+        F: "#3f9b4a",
+        f: "#d8f0c8",
+        T: "#f4a7b9",
+      },
     ),
-    bigEnemy: blob(
-      9,
-      { outline: "#3b1d4d", body: "#9a4fc0", shine: "#e2b6f5" },
-      true,
+    /** 爆弾ネズミ。背中に黒くて丸い爆弾 */
+    bomberEnemy: fromRows(
+      [
+        ".........Y...",
+        ".KK.....Y....",
+        "KPPK...KKK...",
+        "KPGGK.KBBBK..",
+        ".KGGGKBWBBBK.",
+        "KEGGGGKBBBBK.",
+        "KGGGGGGKBBK..",
+        "NKGGGGGGGGK..",
+        ".KKGGGGKGGKTT",
+        "..KK..KK.KK.T",
+      ],
+      {
+        K: "#1a1a24",
+        G: "#7f8fa6",
+        P: "#f4a7b9",
+        E: "#101018",
+        N: "#f4a7b9",
+        B: "#26262e",
+        W: "#8a8aa0",
+        Y: "#ffcc33",
+        T: "#f4a7b9",
+      },
     ),
     bomb: fromRows(
       [
@@ -117,27 +162,27 @@ export function createTextures() {
       ],
       { K: "#22222c", W: "#8a8aa0", Y: "#ffcc33" },
     ),
-    coin: fromRows([".YYY.", "YyWyY", "YyyyY", "YyyyY", ".YYY."], {
-      Y: "#b8860b",
-      y: "#ffd84a",
-      W: "#fff6c0",
-    }),
-    base: fromRows(
+    /** ネズミ団の火薬樽 */
+    barrel: fromRows(
       [
-        "K.K.K......K.K.K",
-        "KSKSK......KSKSK",
-        "KSSSKKKKKKKKSSSK",
-        "KSSSSSSSSSSSSSSK",
-        "KSsSSSsSSSsSSSsK",
-        "KSSSSSSSSSSSSSSK",
-        "KSSSsSSKKSSsSSSK",
-        "KSSSSSKDDKSSSSSK",
-        "KSsSSSKDDKSSSsSK",
-        "KSSSSSKDDKSSSSSK",
-        "KKKKKKKKKKKKKKKK",
+        ".KKKKKKKKK.",
+        "KbbbbbbbbbK",
+        "KKKKKKKKKKK",
+        "KbbbRRRbbbK",
+        "KbbRRbRRbbK",
+        "KbbbRRRbbbK",
+        "KKKKKKKKKKK",
+        "KbbbbbbbbbK",
+        ".KKKKKKKKK.",
       ],
-      { K: "#1a1a24", S: "#8c95a8", s: "#6b7386", D: "#5a3a22" },
+      { K: "#3a2414", b: "#a0642c", R: "#d83a2a" },
     ),
+    /** お金(ひまわりの種) */
+    coin: fromRows(
+      ["..K..", ".KWK.", "KWKWK", "KWKWK", "KWKWK", ".KWK.", "..K.."],
+      { K: "#1e1e24", W: "#e8e4d8" },
+    ),
+    base: seedPile(32),
     rackSlot: fromRows(["KKKKKKKKK", "K.......K", "K.......K", "KKKKKKKKK"], {
       K: "#4a4030",
     }),

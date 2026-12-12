@@ -1,4 +1,4 @@
-export { BOMB, BOMB_RACK } from "./bomb";
+export { BARREL, BOMB, BOMB_RACK, CHAIN, KNOCKBACK } from "./bomb";
 export {
   ENEMIES,
   ENEMY_GROUP_INTERVAL_MULTIPLIER_BY_PLAYERS,
@@ -15,7 +15,15 @@ export {
   seconds,
 } from "./game-config";
 export { COIN_PICKUP_RADIUS, PLAYER, THROW } from "./player";
-export { BASE, SPAWN_MARGIN, WAVES, type Side, type WaveDef } from "./stage";
+export {
+  BASE,
+  SPAWN_MARGIN,
+  STAGE_LAYOUT,
+  TILE_SIZE,
+  WAVES,
+  type Side,
+  type WaveDef,
+} from "./stage";
 export {
   SHOP,
   UPGRADE_KINDS,

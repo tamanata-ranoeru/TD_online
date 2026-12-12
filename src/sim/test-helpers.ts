@@ -9,7 +9,8 @@ export function testConfig(): SimConfig {
   const base = defaultConfig();
   return {
     ...base,
-    field: { width: 400, height: 300 },
+    // 壁のない 400×300 のマップ
+    stage: { tileSize: 20, layout: openLayout(20, 15) },
     player: {
       radius: 5,
       speed: 4,
@@ -32,6 +33,10 @@ export function testConfig(): SimConfig {
       playerLandingRadius: 15,
     },
     bomb: { radius: 4, fuseTicks: 20, explosionRadius: 30, explosionDamage: 4 },
+    barrel: { radius: 5, explosionRadius: 40, explosionDamage: 6 },
+    // 吹っ飛びと連鎖のお金の倍率は、それを確かめるテストだけで入れる
+    knockback: { speed: 0, friction: 0.5, stopSpeed: 0.5 },
+    chain: { windowTicks: 10, moneyMultipliers: [] },
     rack: {
       slots: 2,
       refillTicks: 20,
@@ -48,14 +53,18 @@ export function testConfig(): SimConfig {
         money: 1,
         baseDamage: 1,
         canBeGrabbed: true,
+        explosion: null,
+        grabFuseTicks: null,
       },
-      big: {
-        hp: 10,
-        speed: 0.5,
-        radius: 9,
-        money: 5,
-        baseDamage: 5,
-        canBeGrabbed: false,
+      bomber: {
+        hp: 2,
+        speed: 1,
+        radius: 6,
+        money: 3,
+        baseDamage: 3,
+        canBeGrabbed: true,
+        explosion: { radius: 30, damage: 4 },
+        grabFuseTicks: 20,
       },
     },
     hpMultiplierByPlayers: [1, 1],
@@ -78,10 +87,15 @@ export function quietWave(durationTicks: number): SimConfig["waves"][number] {
     sides: ["top"],
     groupIntervalTicks: durationTicks,
     smallPerGroup: 0,
-    bigPerGroup: 0,
+    bomberPerGroup: 0,
     groupSpread: 0,
     quietTicksAtEnd: 0,
   };
+}
+
+/** 壁のない地形 */
+export function openLayout(cols: number, rows: number): string[] {
+  return Array.from({ length: rows }, () => ".".repeat(cols));
 }
 
 export function testWorld(config: SimConfig = testConfig()): World {

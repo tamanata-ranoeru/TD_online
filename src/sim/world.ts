@@ -1,7 +1,12 @@
 import type { UpgradeKind } from "../data";
 import type { SimConfig } from "./config";
 import { moveEnemies, spawnDueEnemies } from "./enemies";
-import { refillRack, tickBombs } from "./explosions";
+import {
+  refillRack,
+  tickFuses,
+  updateChain,
+  updateKnockback,
+} from "./explosions";
 import {
   applyInput,
   hitPlayersWithEnemies,
@@ -10,6 +15,7 @@ import {
   updateLives,
 } from "./players";
 import { createRng } from "./rng";
+import { createTerrain } from "./terrain";
 import {
   attachHeld,
   hitPlayersWithFlyingObjects,
@@ -26,6 +32,7 @@ export function createWorld(
 ): World {
   const byPlayers = (table: readonly number[]): number =>
     table[Math.min(playerCount, table.length - 1)] ?? 1;
+  const terrain = createTerrain(config.stage, config.base.radius);
   const world: World = {
     config,
     rng: createRng(seed),
@@ -33,11 +40,13 @@ export function createWorld(
     phase: { kind: "wave", index: 0, ticksLeft: 0 },
     waveTick: 0,
     spawns: [],
+    terrain,
+    chain: { count: 0, ticksLeft: 0 },
     enemyHpMultiplier: byPlayers(config.hpMultiplierByPlayers),
     groupIntervalMultiplier: byPlayers(config.groupIntervalMultiplierByPlayers),
     base: {
-      x: config.field.width / 2,
-      y: config.field.height / 2,
+      x: terrain.width / 2,
+      y: terrain.height / 2,
       hp: config.base.hp,
     },
     rack: Array.from({ length: config.rack.slots }, () => ({
@@ -80,6 +89,8 @@ function createPlayer(id: number): Player {
     prevX: 0,
     prevY: 0,
     prevZ: 0,
+    vx: 0,
+    vy: 0,
     facingX: 0,
     facingY: -1,
     wasButtonDown: false,
@@ -128,8 +139,10 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   });
   updateFlights(world);
   attachHeld(world);
+  updateKnockback(world);
   moveEnemies(world);
-  tickBombs(world);
+  updateChain(world);
+  tickFuses(world);
   refillRack(world);
   updateLives(world);
   hitPlayersWithEnemies(world);

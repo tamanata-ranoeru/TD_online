@@ -8,10 +8,6 @@ import { respawn } from "./players";
 import { upgradeCost } from "./stats";
 import type { Player, Spawn, World } from "./types";
 
-/** 群れが出る辺の上の位置は、角を避けてこの範囲から選ぶ(辺の長さに対する割合) */
-const EDGE_MIN = 0.1;
-const EDGE_MAX = 0.9;
-
 /** ウェーブの敵の出る予定を、シード付きの乱数で作る */
 export function buildSchedule(world: World, wave: WaveDef): Spawn[] {
   const spawns: Spawn[] = [];
@@ -24,7 +20,7 @@ export function buildSchedule(world: World, wave: WaveDef): Spawn[] {
     const side = wave.sides[world.rng.nextInt(0, wave.sides.length)] ?? "top";
     const center = edgePoint(world, side, world.rng.next());
     const kinds = [
-      ...Array.from({ length: wave.bigPerGroup }, () => "big" as const),
+      ...Array.from({ length: wave.bomberPerGroup }, () => "bomber" as const),
       ...Array.from({ length: wave.smallPerGroup }, () => "small" as const),
     ];
     for (const kind of kinds) {
@@ -39,23 +35,47 @@ export function buildSchedule(world: World, wave: WaveDef): Spawn[] {
   return spawns;
 }
 
+/** 群れが出る位置。その辺の入口(端の床のマス)から 1 つ選び、そのすぐ外 */
 function edgePoint(
   world: World,
   side: Side,
   along: number,
 ): { x: number; y: number } {
-  const { width, height } = world.config.field;
+  const { width, height, entries } = world.terrain;
+  const list = entries[side];
+  const entry =
+    list[Math.min(list.length - 1, Math.floor(along * list.length))];
   const margin = world.config.spawnMargin;
-  const t = EDGE_MIN + (EDGE_MAX - EDGE_MIN) * along;
+  if (entry === undefined) return { x: width / 2, y: -margin };
   switch (side) {
     case "top":
-      return { x: width * t, y: -margin };
+      return { x: entry.x, y: -margin };
     case "bottom":
-      return { x: width * t, y: height + margin };
+      return { x: entry.x, y: height + margin };
     case "left":
-      return { x: -margin, y: height * t };
+      return { x: -margin, y: entry.y };
     case "right":
-      return { x: width + margin, y: height * t };
+      return { x: width + margin, y: entry.y };
+  }
+}
+
+/** 火薬樽を、ステージで決まった場所に置き直す(ウェーブの始めに) */
+function placeBarrels(world: World): void {
+  world.bombs = world.bombs.filter((bomb) => bomb.kind !== "barrel");
+  for (const at of world.terrain.barrels) {
+    world.bombs.push({
+      id: world.nextId++,
+      kind: "barrel",
+      x: at.x,
+      y: at.y,
+      z: 0,
+      prevX: at.x,
+      prevY: at.y,
+      prevZ: 0,
+      carry: { kind: "free" },
+      fuseLeft: null,
+      ownerId: null,
+    });
   }
 }
 
@@ -68,6 +88,8 @@ export function startWave(world: World, index: number): void {
   world.phase = { kind: "wave", index, ticksLeft: wave.durationTicks };
   world.waveTick = 0;
   world.spawns = buildSchedule(world, wave);
+  world.chain = { count: 0, ticksLeft: 0 };
+  placeBarrels(world);
   for (const slot of world.rack) {
     slot.isFilled = true;
     slot.refillLeft = 0;
