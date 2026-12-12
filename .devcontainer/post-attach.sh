@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
-# [共通] VS Code が接続するたびに実行: claude-env のプラグインが無ければ入れる
-# (インストール済みなら何もしないので、2回目以降はすぐ終わる)
+# [共通] claude-env のプラグインが無ければ入れる
+# 新しい PC で初めてコンテナを作ったときだけ、VS Code が接続した後に手で実行する:
+#   bash .devcontainer/post-attach.sh
+# (Git の認証情報が使えるのは接続後のため。インストール済みなら何もしない)
 set -uo pipefail
 
 repo="${CLAUDE_ENV_REPO:-}"

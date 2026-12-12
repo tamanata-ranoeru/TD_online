@@ -15,7 +15,9 @@
     "ghcr.io/devcontainers/features/node:1": {}
   },
 
-  "initializeCommand": "mkdir -p ${localEnv:HOME}/.claude-devcontainer",
+  // [共通] マウント元はホストに先に用意しておく(無いとコンテナが起動しない)。新しい PC では最初に 1 回:
+  //   mkdir -p ~/.claude-devcontainer
+  //   (initializeCommand で作ると、開くたびにターミナルが開くため手で作る)
   "mounts": [
     // [共通] Obsidian vault(ホストの環境変数 OBSIDIAN_GAME_VAULT のパスを /vault に)
     "source=${localEnv:OBSIDIAN_GAME_VAULT},target=/vault,type=bind",
@@ -41,8 +43,10 @@
 
   // [共通] 初回作成時: Claude Code(ネイティブ版)を入れて、ツールを確認
   "postCreateCommand": "bash .devcontainer/post-create.sh",
-  // [共通] VS Code 接続時: Claude のプラグインを入れる(Git の認証情報が使えるのは接続後のため)
-  "postAttachCommand": "bash .devcontainer/post-attach.sh",
+  // [共通] Claude のプラグインは、新しい PC で初めてコンテナを作ったときだけ、接続後に手で入れる:
+  //   bash .devcontainer/post-attach.sh
+  // (Git の認証情報が使えるのは接続後のため。postAttachCommand にすると、接続のたびにターミナルが開く。
+  //  ~/.claude はホストにマウントしているので、一度入れれば作り直しても残る)
 
   "customizations": {
     "vscode": {
