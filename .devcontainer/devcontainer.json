@@ -10,8 +10,7 @@
   "remoteUser": "vscode",
 
   "features": {
-    // [共通] Claude Code 本体
-    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {},
+    // [共通] Claude Code 本体は post-create.sh でネイティブ版を入れる(自動更新を効かせるため)
     // [個別] 必要に応じて追加・削除
     "ghcr.io/devcontainers/features/node:1": {}
   },
@@ -40,7 +39,7 @@
     "OBSIDIAN_LOG_ENV": "game"
   },
 
-  // [共通] 初回作成時: ツールの確認
+  // [共通] 初回作成時: Claude Code(ネイティブ版)を入れて、ツールを確認
   "postCreateCommand": "bash .devcontainer/post-create.sh",
   // [共通] VS Code 接続時: Claude のプラグインを入れる(Git の認証情報が使えるのは接続後のため)
   "postAttachCommand": "bash .devcontainer/post-attach.sh",
