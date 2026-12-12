@@ -35,7 +35,7 @@
     "CLAUDE_ENV_PLUGINS": "game-studio",
     // [共通] Obsidian 記録 Hook の設定
     "OBSIDIAN_VAULT": "/vault",
-    "OBSIDIAN_LOG_SUBDIR": "Claude Logs/game",
+    "OBSIDIAN_LOG_SUBDIR": "09_Claude_Logs/game",
     "OBSIDIAN_LOG_PER_PROJECT": "1",
     "OBSIDIAN_LOG_ENV": "game"
   },

@@ -9,7 +9,7 @@ done
 
 vault="${OBSIDIAN_VAULT:-/vault}"
 if [ -d "$vault" ] && [ -w "$vault" ]; then
-  mkdir -p "$vault/${OBSIDIAN_LOG_SUBDIR:-Claude Logs}"
+  mkdir -p "$vault/${OBSIDIAN_LOG_SUBDIR:-09_Claude_Logs}"
   echo "OK: Obsidian vault -> $vault"
 else
   echo "WARN: $vault に書き込めません(ホストの OBSIDIAN_GAME_VAULT を確認)"
