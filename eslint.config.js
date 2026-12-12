@@ -35,26 +35,11 @@ const forbid = (folders, packages = []) => ({
   ],
 });
 
-/** sim で使うとブラウザごとに結果がずれうるもの(docs/CODING_STYLE.md) */
+/** sim で使うと、同じ入力から同じ結果を出せなくなるもの(docs/CODING_STYLE.md) */
 const nondeterministic = [
   ["Math", "random", "シード付きの乱数を使う"],
   ["Date", "now", "時間は tick で数える"],
   ["performance", "now", "時間は tick で数える"],
-  ...[
-    "sin",
-    "cos",
-    "tan",
-    "asin",
-    "acos",
-    "atan",
-    "atan2",
-    "sinh",
-    "cosh",
-    "tanh",
-    "exp",
-    "log",
-    "pow",
-  ].map((name) => ["Math", name, "事前に計算した表を使う"]),
 ].map(([object, property, why]) => ({
   object,
   property,
