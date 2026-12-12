@@ -4,31 +4,53 @@ import {
   type UpgradeKind,
   type WaveDef,
 } from "../data";
+import { broadcast, economy, isAuthority } from "./authority";
 import { respawn } from "./players";
+import { createRng } from "./rng";
 import { upgradeCost } from "./stats";
 import type { Player, Spawn, World } from "./types";
 
-/** ウェーブの敵の出る予定を、シード付きの乱数で作る */
-export function buildSchedule(world: World, wave: WaveDef): Spawn[] {
+/**
+ * 敵と樽の番号の決め方。全員の画面で同じ番号になるよう、ウェーブと順番から決める
+ * (撃破の確定やつかむ関係を、番号で伝えるため)
+ */
+const ENEMY_IDS_PER_WAVE = 100_000;
+const BARREL_ID_START = 5_000_000;
+const BARREL_IDS_PER_WAVE = 1_000;
+
+/**
+ * ウェーブの敵の出る予定を作る。乱数のシードは試合のシードとウェーブの番号から決めるので、
+ * 全員の画面で同じ予定になる(ホストが強化の候補に乱数を使っても、ずれない)
+ */
+export function buildSchedule(
+  world: World,
+  wave: WaveDef,
+  waveIndex = 0,
+): Spawn[] {
+  const rng = createRng(
+    (world.seed ^ Math.imul(waveIndex + 1, 0x9e3779b1)) >>> 0,
+  );
   const spawns: Spawn[] = [];
+  let order = 0;
   const lastTick = wave.durationTicks - wave.quietTicksAtEnd;
   const interval = Math.max(
     1,
     Math.round(wave.groupIntervalTicks * world.groupIntervalMultiplier),
   );
   for (let tick = 0; tick < lastTick; tick += interval) {
-    const side = wave.sides[world.rng.nextInt(0, wave.sides.length)] ?? "top";
-    const center = edgePoint(world, side, world.rng.next());
+    const side = wave.sides[rng.nextInt(0, wave.sides.length)] ?? "top";
+    const center = edgePoint(world, side, rng.next());
     const kinds = [
       ...Array.from({ length: wave.bomberPerGroup }, () => "bomber" as const),
       ...Array.from({ length: wave.smallPerGroup }, () => "small" as const),
     ];
     for (const kind of kinds) {
       spawns.push({
+        id: (waveIndex + 1) * ENEMY_IDS_PER_WAVE + order++,
         tick,
         kind,
-        x: center.x + (world.rng.next() * 2 - 1) * wave.groupSpread,
-        y: center.y + (world.rng.next() * 2 - 1) * wave.groupSpread,
+        x: center.x + (rng.next() * 2 - 1) * wave.groupSpread,
+        y: center.y + (rng.next() * 2 - 1) * wave.groupSpread,
       });
     }
   }
@@ -60,11 +82,11 @@ function edgePoint(
 }
 
 /** 火薬樽を、ステージで決まった場所に置き直す(ウェーブの始めに) */
-function placeBarrels(world: World): void {
+function placeBarrels(world: World, waveIndex: number): void {
   world.bombs = world.bombs.filter((bomb) => bomb.kind !== "barrel");
-  for (const at of world.terrain.barrels) {
+  world.terrain.barrels.forEach((at, i) => {
     world.bombs.push({
-      id: world.nextId++,
+      id: BARREL_ID_START + waveIndex * BARREL_IDS_PER_WAVE + i,
       kind: "barrel",
       x: at.x,
       y: at.y,
@@ -76,28 +98,31 @@ function placeBarrels(world: World): void {
       fuseLeft: null,
       ownerId: null,
     });
-  }
+  });
 }
 
+/** ウェーブを始める。ホストは全員に配る(参加者は届いた時点から数え始める) */
 export function startWave(world: World, index: number): void {
   const wave = world.config.waves[index];
   if (wave === undefined) {
     world.phase = { kind: "won" };
     return;
   }
+  clearField(world);
   world.phase = { kind: "wave", index, ticksLeft: wave.durationTicks };
   world.waveTick = 0;
-  world.spawns = buildSchedule(world, wave);
+  world.spawns = buildSchedule(world, wave, index);
   world.chain = { count: 0, ticksLeft: 0 };
-  placeBarrels(world);
+  placeBarrels(world, index);
+  broadcast(world, { kind: "waveStart", index });
   for (const slot of world.rack) {
     slot.isFilled = true;
     slot.refillLeft = 0;
   }
 }
 
-/** ウェーブの終わり。残っている敵・お金・爆弾は消える(rules.md) */
-export function endWave(world: World, index: number): void {
+/** 残っている敵・お金・爆弾を消し、つかむ関係をほどく。倒れている人は復活させる */
+function clearField(world: World): void {
   world.enemies = [];
   world.coins = [];
   world.bombs = [];
@@ -105,22 +130,43 @@ export function endWave(world: World, index: number): void {
   for (const player of world.players) {
     player.held = null;
     player.windupLeft = 0;
+    player.isGrabPending = false;
+    player.throwWhenGrabbed = false;
+    if (player.carry.kind !== "free") {
+      player.carry = { kind: "free" };
+      player.z = 0;
+    }
     if (player.life.kind !== "alive") respawn(world, player);
   }
-  const nextWave = index + 1;
-  if (nextWave >= world.config.waves.length) {
-    world.phase = { kind: "won" };
-    return;
-  }
+}
+
+/** 強化の時間に入る。参加者は、ホストから「強化の時間」が届いたときにここへ来る */
+export function enterShop(world: World, nextWave: number): void {
+  clearField(world);
   world.phase = {
     kind: "shop",
     nextWave,
     ticksLeft: world.config.shop.durationTicks,
   };
+}
+
+/** ウェーブの終わり。残っている敵・お金・爆弾は消える(rules.md)。決めるのはホスト */
+export function endWave(world: World, index: number): void {
+  if (!isAuthority(world)) return;
+  const nextWave = index + 1;
+  if (nextWave >= world.config.waves.length) {
+    clearField(world);
+    world.phase = { kind: "won" };
+    broadcast(world, { kind: "result", isWon: true });
+    return;
+  }
+  enterShop(world, nextWave);
   for (const player of world.players) {
     player.isReady = false;
     player.candidates = drawCandidates(world);
   }
+  broadcast(world, { kind: "shopStart", nextWave });
+  broadcast(world, { kind: "economy", players: economy(world) });
 }
 
 /** 強化の候補を、重ならないように選ぶ */
@@ -182,6 +228,8 @@ export function setReady(world: World, playerId: number): void {
 export function updateShop(world: World): void {
   if (world.phase.kind !== "shop") return;
   world.phase.ticksLeft -= 1;
+  // 次のウェーブへ進めるのはホストだけ。参加者は残り時間を数えるだけ
+  if (!isAuthority(world)) return;
   const isEveryoneReady = world.players.every((p) => p.isReady);
   if (world.phase.ticksLeft <= 0 || isEveryoneReady) {
     startWave(world, world.phase.nextWave);

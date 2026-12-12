@@ -16,25 +16,42 @@ import {
 } from "./players";
 import { createRng } from "./rng";
 import { createTerrain } from "./terrain";
+import { RACK_BOMB_ID_START } from "./throwing";
+import { broadcast, isAuthority } from "./authority";
 import {
   attachHeld,
   hitPlayersWithFlyingObjects,
   updateFlights,
 } from "./throwing";
-import type { Body, Player, PlayerInput, World } from "./types";
+import type { Body, Player, PlayerInput, Role, World } from "./types";
 import { endWave, startWave, updateShop } from "./waves";
 
-/** 試合を作り、最初のウェーブを始める */
+export type WorldOptions = {
+  role: Role;
+  /** この画面で操作する機体の番号 */
+  localIds: number[];
+};
+
+/**
+ * 試合を作り、最初のウェーブを始める。
+ * 何も渡さなければ 1 人用(全員をこの画面で操作する)
+ */
 export function createWorld(
   config: SimConfig,
   seed: number,
   playerCount: number,
+  options?: WorldOptions,
 ): World {
   const byPlayers = (table: readonly number[]): number =>
     table[Math.min(playerCount, table.length - 1)] ?? 1;
   const terrain = createTerrain(config.stage, config.base.radius);
   const world: World = {
     config,
+    role: options?.role ?? "solo",
+    localIds:
+      options?.localIds ?? Array.from({ length: playerCount }, (_, id) => id),
+    outbox: [],
+    seed,
     rng: createRng(seed),
     tick: 0,
     phase: { kind: "wave", index: 0, ticksLeft: 0 },
@@ -57,7 +74,7 @@ export function createWorld(
     enemies: [],
     bombs: [],
     coins: [],
-    nextId: 1,
+    nextId: RACK_BOMB_ID_START,
     events: [],
   };
   for (let id = 0; id < playerCount; id++) {
@@ -99,6 +116,10 @@ function createPlayer(id: number): Player {
     windupLeft: 0,
     invincibleLeft: 0,
     held: null,
+    isGrabPending: false,
+    throwWhenGrabbed: false,
+    escapeLockLeft: 0,
+    escapePresses: 0,
     money: 0,
     levels,
     candidates: [],
@@ -132,6 +153,7 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   }
 
   world.waveTick += 1;
+  const hpBefore = world.base.hp;
   spawnDueEnemies(world);
 
   world.players.forEach((player, index) => {
@@ -149,12 +171,27 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   hitPlayersWithFlyingObjects(world);
   pickCoins(world);
 
+  // ここから先はホストが決めること。参加者は届いたもので進める
+  phase.ticksLeft = Math.max(0, phase.ticksLeft - 1);
+  if (!isAuthority(world)) return;
+  shareHostDecisions(world, hpBefore);
   if (world.base.hp <= 0) {
     world.phase = { kind: "lost" };
+    broadcast(world, { kind: "result", isWon: false });
     return;
   }
-  phase.ticksLeft -= 1;
   if (phase.ticksLeft <= 0) endWave(world, phase.index);
+}
+
+/** ホストの画面で倒れた敵(ずれを直すため)と、拠点の体力を配る */
+function shareHostDecisions(world: World, hpBefore: number): void {
+  const killed = world.events.flatMap((e) =>
+    e.kind === "enemyKilled" ? [e.id] : [],
+  );
+  if (killed.length > 0) broadcast(world, { kind: "killed", ids: killed });
+  if (world.base.hp !== hpBefore) {
+    broadcast(world, { kind: "baseHp", hp: world.base.hp });
+  }
 }
 
 export const NO_INPUT: PlayerInput = {

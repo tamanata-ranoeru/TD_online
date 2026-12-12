@@ -1,6 +1,7 @@
 import type { EnemyKind, UpgradeKind } from "../data";
 import type { SimConfig } from "./config";
 import type { Rng } from "./rng";
+import type { Outgoing } from "./sync";
 import type { Terrain } from "./terrain";
 
 /** 投げられて飛んでいる途中の様子。位置は投げた tick からの経過で決まる */
@@ -67,7 +68,9 @@ export type Coin = {
 
 /** 何を持っているか */
 export type HeldRef =
-  { kind: "bomb"; id: number } | { kind: "enemy"; id: number };
+  | { kind: "bomb"; id: number }
+  | { kind: "enemy"; id: number }
+  | { kind: "player"; id: number };
 
 export type Life =
   | { kind: "alive" }
@@ -88,6 +91,14 @@ export type Player = Body &
     windupLeft: number;
     invincibleLeft: number;
     held: HeldRef | null;
+    /** つかみたいとホストに頼んで、返事を待っている(参加者のとき) */
+    isGrabPending: boolean;
+    /** 返事を待っている間にボタンを離した。つかめたらすぐ投げる */
+    throwWhenGrabbed: boolean;
+    /** つかまれてから、抜け出せるようになるまでの残り */
+    escapeLockLeft: number;
+    /** 抜け出せるようになってからの連打の回数 */
+    escapePresses: number;
     money: number;
     levels: Record<UpgradeKind, number>;
     /** 強化の候補。買ったものは null */
@@ -104,7 +115,14 @@ export type Phase =
   | { kind: "lost" };
 
 /** 敵が出てくる予定 */
-export type Spawn = { tick: number; kind: EnemyKind; x: number; y: number };
+export type Spawn = {
+  /** 敵の番号。全員の画面で同じになるよう、予定の順番で決める */
+  id: number;
+  tick: number;
+  kind: EnemyKind;
+  x: number;
+  y: number;
+};
 
 /** その tick に起きたこと。描画の演出に使う */
 export type GameEvent =
@@ -112,13 +130,27 @@ export type GameEvent =
   /** 連鎖の数が増えた(2 以上) */
   | { kind: "chain"; count: number }
   | { kind: "landing"; x: number; y: number; radius: number }
-  | { kind: "enemyKilled"; x: number; y: number }
+  | { kind: "enemyKilled"; id: number; x: number; y: number }
   | { kind: "coinPicked"; playerId: number; value: number }
   | { kind: "baseHit"; damage: number }
   | { kind: "telegraphStarted"; playerId: number };
 
+/**
+ * solo: 1 人用。全部をこの画面で決める。
+ * host: ホスト。ホストが決めるものを決め、出来事を配る。
+ * client: 参加者。自分の機体のことだけ決め、残りはホストから受け取る
+ */
+export type Role = "solo" | "host" | "client";
+
 export type World = {
   config: SimConfig;
+  role: Role;
+  /** この画面で操作する機体の番号(ホストは自分と CPU、参加者は自分) */
+  localIds: number[];
+  /** ホストへ送る・全員に配る出来事。net が送ったら空にする */
+  outbox: Outgoing[];
+  seed: number;
+  /** 強化の候補を選ぶ乱数。ホストだけが使う */
   rng: Rng;
   tick: number;
   phase: Phase;

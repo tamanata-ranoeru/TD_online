@@ -23,6 +23,8 @@ export function testConfig(): SimConfig {
       selfDestructDamage: 3,
       respawnTicks: 60,
       invincibleTicks: 40,
+      escapeLockTicks: 20,
+      escapePresses: 3,
     },
     throwing: {
       flightTicks: 10,
@@ -114,7 +116,7 @@ export function placeEnemy(
   x: number,
   y: number,
 ): Enemy {
-  spawnEnemy(world, { tick: 0, kind, x, y });
+  spawnEnemy(world, { id: world.nextId++, tick: 0, kind, x, y });
   const enemy = world.enemies.at(-1);
   if (enemy === undefined) throw new Error("敵を置けなかった");
   return enemy;

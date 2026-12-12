@@ -1,3 +1,4 @@
+import { isAuthority } from "./authority";
 import { enemyRadius } from "./collision";
 import { moveCircle, walkTarget } from "./terrain";
 import type { Enemy, HeldRef, Spawn, World } from "./types";
@@ -6,7 +7,7 @@ export function spawnEnemy(world: World, spawn: Spawn): void {
   if (world.enemies.length >= world.config.maxEnemies) return;
   const stats = world.config.enemies[spawn.kind];
   world.enemies.push({
-    id: world.nextId++,
+    id: spawn.id,
     kind: spawn.kind,
     x: spawn.x,
     y: spawn.y,
@@ -60,7 +61,10 @@ export function moveEnemies(world: World): void {
     const stats = world.config.enemies[enemy.kind];
     const toBase = Math.hypot(base.x - enemy.x, base.y - enemy.y);
     if (toBase <= world.config.base.radius + enemyRadius(world, enemy)) {
-      base.hp = Math.max(0, base.hp - stats.baseDamage);
+      // 拠点の体力はホストだけが減らす。参加者の画面では消えるだけ(docs/ARCHITECTURE.md)
+      if (isAuthority(world)) {
+        base.hp = Math.max(0, base.hp - stats.baseDamage);
+      }
       world.events.push({ kind: "baseHit", damage: stats.baseDamage });
       removeEnemy(world, enemy);
       continue;

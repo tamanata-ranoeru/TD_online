@@ -1,3 +1,4 @@
+import { isLocal } from "./authority";
 import { circlesOverlap, enemiesInCircle, enemyRadius } from "./collision";
 import { releaseFromHolder, removeEnemy } from "./enemies";
 import { isVulnerable, startTelegraph } from "./life";
@@ -35,9 +36,11 @@ export function explode(world: World, first: Blast): void {
       queue.push(detonate(world, bomb));
     }
 
+    // 当たったかは、その機体を操作している人の画面が決める
     const playerRadius = world.config.player.radius;
     for (const player of world.players) {
       if (player.carry.kind !== "free" || player.life.kind === "dead") continue;
+      if (!isLocal(world, player.id)) continue;
       if (!circlesOverlap(x, y, radius, player.x, player.y, playerRadius))
         continue;
       if (!isVulnerable(player) && player.life.kind !== "telegraph") continue;
@@ -95,14 +98,20 @@ export function killEnemy(world: World, enemy: Enemy): Blast | null {
   const stats = world.config.enemies[enemy.kind];
   // 種の山に着く前に倒したものだけ。マップの外ではお金を落とさない
   if (isInside(world.terrain, enemy.x, enemy.y)) {
+    // お金の番号は、落とした敵の番号(全員の画面で同じになる。docs/NETWORK.md)
     world.coins.push({
-      id: world.nextId++,
+      id: enemy.id,
       x: enemy.x,
       y: enemy.y,
       value: stats.money * chainMoneyMultiplier(world),
     });
   }
-  world.events.push({ kind: "enemyKilled", x: enemy.x, y: enemy.y });
+  world.events.push({
+    kind: "enemyKilled",
+    id: enemy.id,
+    x: enemy.x,
+    y: enemy.y,
+  });
   if (stats.explosion === null) return null;
   return { x: enemy.x, y: enemy.y, ...stats.explosion };
 }
@@ -154,6 +163,8 @@ export function updateKnockback(world: World): void {
   }
   for (const player of world.players) {
     if (player.carry.kind !== "free" || player.life.kind === "dead") continue;
+    // 他の人の機体の位置は、その人の画面から届く
+    if (!isLocal(world, player.id)) continue;
     const radius = world.config.player.radius;
     move(player, radius);
     // プレイヤーはマップの外へは飛ばない

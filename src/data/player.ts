@@ -22,6 +22,10 @@ export const PLAYER = {
   respawnTicks: seconds(3),
   /** 復活直後の無敵 */
   invincibleTicks: seconds(2),
+  /** つかまれてから、抜け出せるようになるまで(この間の連打は数えない) */
+  escapeLockTicks: seconds(2),
+  /** 抜け出すのに必要な連打の回数 */
+  escapePresses: 6,
 };
 
 /** 投げた物の飛び方(爆弾・敵・味方に共通) */

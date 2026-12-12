@@ -26,6 +26,8 @@ export function createKeyboardInput(target: Window): KeyboardInput {
   let wasPressedSinceSample = false;
 
   target.addEventListener("keydown", (event) => {
+    // 名前や部屋のコードを打っている間は、ゲームの操作にしない
+    if (event.target instanceof HTMLInputElement) return;
     const isGameKey = event.code in MOVE_KEYS || BUTTON_KEYS.has(event.code);
     if (!isGameKey) return;
     event.preventDefault();
