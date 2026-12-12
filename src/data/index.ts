@@ -1,1 +1,24 @@
-export { SCREEN_HEIGHT, SCREEN_WIDTH, TICK_RATE } from "./game-config";
+export { BOMB, BOMB_RACK } from "./bomb";
+export {
+  ENEMIES,
+  ENEMY_HP_MULTIPLIER_BY_PLAYERS,
+  MAX_ENEMIES,
+  type EnemyKind,
+  type EnemyStats,
+} from "./enemies";
+export {
+  SCREEN_HEIGHT,
+  SCREEN_WIDTH,
+  TICK_RATE,
+  perSecond,
+  seconds,
+} from "./game-config";
+export { COIN_PICKUP_RADIUS, PLAYER, THROW } from "./player";
+export { BASE, SPAWN_MARGIN, WAVES, type Side, type WaveDef } from "./stage";
+export {
+  SHOP,
+  UPGRADE_KINDS,
+  UPGRADES,
+  type UpgradeDef,
+  type UpgradeKind,
+} from "./upgrades";

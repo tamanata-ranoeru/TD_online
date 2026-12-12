@@ -23,10 +23,60 @@
         /* ドット絵をぼかさずに拡大する */
         image-rendering: pixelated;
       }
+      #ui {
+        position: fixed;
+        inset: 0;
+        pointer-events: none;
+        font-family: monospace;
+        color: #f0f0f0;
+      }
+      #ui button {
+        pointer-events: auto;
+        font: inherit;
+        padding: 6px 12px;
+        cursor: pointer;
+      }
+      .hud-top {
+        position: absolute;
+        top: 8px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 4px 12px;
+        background: rgba(0, 0, 0, 0.55);
+        white-space: pre;
+        font-size: 16px;
+      }
+      .hud-panel,
+      .hud-overlay {
+        position: absolute;
+        top: 50%;
+        left: 50%;
+        transform: translate(-50%, -50%);
+        padding: 16px 24px;
+        background: rgba(10, 14, 24, 0.92);
+        border: 2px solid #4a5a78;
+        text-align: center;
+        pointer-events: auto;
+      }
+      .shop-list {
+        display: flex;
+        gap: 8px;
+      }
+      .shop-item {
+        width: 180px;
+        text-align: left;
+      }
+      .shop-row {
+        display: flex;
+        justify-content: center;
+        gap: 8px;
+        margin-top: 12px;
+      }
     </style>
   </head>
   <body>
     <div id="game"></div>
+    <div id="ui"></div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

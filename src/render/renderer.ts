@@ -1,4 +1,4 @@
-import { Application, Graphics } from "pixi.js";
+import { Application } from "pixi.js";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
 
 /** 画面に収まる最大の整数倍。最低でも 1 倍 */
@@ -39,12 +39,6 @@ export async function createRenderer(
   };
   fit();
   window.addEventListener("resize", fit);
-
-  // 仮の拠点。動作確認用で、後で本物の描画に置き換える
-  const base = new Graphics()
-    .rect(0, SCREEN_HEIGHT - 12, SCREEN_WIDTH, 12)
-    .fill("#3a6ea5");
-  app.stage.addChild(base);
 
   return app;
 }
