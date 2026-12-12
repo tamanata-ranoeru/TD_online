@@ -112,6 +112,8 @@ export type World = {
   waveTick: number;
   spawns: Spawn[];
   enemyHpMultiplier: number;
+  /** 人数に合わせた、群れが出る間隔の倍率 */
+  groupIntervalMultiplier: number;
   base: { x: number; y: number; hp: number };
   rack: RackSlot[];
   players: Player[];

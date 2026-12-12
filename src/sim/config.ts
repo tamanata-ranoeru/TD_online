@@ -4,6 +4,7 @@ import {
   BOMB_RACK,
   COIN_PICKUP_RADIUS,
   ENEMIES,
+  ENEMY_GROUP_INTERVAL_MULTIPLIER_BY_PLAYERS,
   ENEMY_HP_MULTIPLIER_BY_PLAYERS,
   MAX_ENEMIES,
   PLAYER,
@@ -30,6 +31,7 @@ export type SimConfig = {
   enemies: typeof ENEMIES;
   maxEnemies: number;
   hpMultiplierByPlayers: readonly number[];
+  groupIntervalMultiplierByPlayers: readonly number[];
   waves: typeof WAVES;
   spawnMargin: number;
   base: typeof BASE;
@@ -48,6 +50,8 @@ export function defaultConfig(): SimConfig {
     enemies: ENEMIES,
     maxEnemies: MAX_ENEMIES,
     hpMultiplierByPlayers: ENEMY_HP_MULTIPLIER_BY_PLAYERS,
+    groupIntervalMultiplierByPlayers:
+      ENEMY_GROUP_INTERVAL_MULTIPLIER_BY_PLAYERS,
     waves: WAVES,
     spawnMargin: SPAWN_MARGIN,
     base: BASE,

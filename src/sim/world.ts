@@ -24,7 +24,8 @@ export function createWorld(
   seed: number,
   playerCount: number,
 ): World {
-  const multipliers = config.hpMultiplierByPlayers;
+  const byPlayers = (table: readonly number[]): number =>
+    table[Math.min(playerCount, table.length - 1)] ?? 1;
   const world: World = {
     config,
     rng: createRng(seed),
@@ -32,8 +33,8 @@ export function createWorld(
     phase: { kind: "wave", index: 0, ticksLeft: 0 },
     waveTick: 0,
     spawns: [],
-    enemyHpMultiplier:
-      multipliers[Math.min(playerCount, multipliers.length - 1)] ?? 1,
+    enemyHpMultiplier: byPlayers(config.hpMultiplierByPlayers),
+    groupIntervalMultiplier: byPlayers(config.groupIntervalMultiplierByPlayers),
     base: {
       x: config.field.width / 2,
       y: config.field.height / 2,

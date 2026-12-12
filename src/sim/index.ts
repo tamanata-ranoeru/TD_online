@@ -2,8 +2,8 @@ export { defaultConfig, type SimConfig } from "./config";
 export { flightPosition } from "./flight";
 export { worldHash } from "./hash";
 export { createRng, type Rng } from "./rng";
-export { upgradeCost } from "./stats";
-export { rackSlotPosition } from "./throwing";
+export { bombBlast, upgradeCost } from "./stats";
+export { rackSlotPosition, throwPreview, type ThrowPreview } from "./throwing";
 export type {
   Body,
   Bomb,

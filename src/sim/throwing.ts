@@ -2,8 +2,8 @@ import { circlesOverlap, distanceSquared, enemiesInCircle } from "./collision";
 import { damageEnemy } from "./enemies";
 import { createFlight, flightPosition } from "./flight";
 import { isVulnerable, startTelegraph } from "./life";
-import { landingMultiplier, throwDistance } from "./stats";
-import type { Bomb, Enemy, HeldRef, Player, World } from "./types";
+import { bombBlast, landingMultiplier, throwDistance } from "./stats";
+import type { Bomb, Enemy, Flight, HeldRef, Player, World } from "./types";
 
 /** 爆弾棚の枠の位置 */
 export function rackSlotPosition(
@@ -99,23 +99,49 @@ export function tryGrab(world: World, player: Player): void {
   }
 }
 
+/** 今投げたら、どう飛ぶか */
+function flightFor(world: World, player: Player): Flight {
+  return createFlight(
+    world,
+    { x: player.x, y: player.y, z: world.config.player.carryHeight },
+    { x: player.facingX, y: player.facingY },
+    throwDistance(world, player),
+    player.id,
+  );
+}
+
 /** 持っている物を、向いている方向へ投げる */
 export function throwHeld(world: World, player: Player): void {
   if (player.held === null) return;
   const body = findHeld(world, player.held);
   player.held = null;
   if (body === undefined) return;
-  body.carry = {
-    kind: "flying",
-    flight: createFlight(
-      world,
-      { x: player.x, y: player.y, z: world.config.player.carryHeight },
-      { x: player.facingX, y: player.facingY },
-      throwDistance(world, player),
-      player.id,
-    ),
-  };
+  body.carry = { kind: "flying", flight: flightFor(world, player) };
   if ("fuseLeft" in body) body.ownerId = player.id;
+}
+
+export type ThrowPreview = {
+  /** 今投げたときの飛び方 */
+  flight: Flight;
+  /** 着地したときに巻き込む範囲(爆弾なら爆発の範囲、敵なら着地の衝撃の範囲) */
+  impactRadius: number;
+  isBomb: boolean;
+};
+
+/** 持っている物を今投げたら、どこに落ちてどこまで巻き込むか。何も持っていなければ null */
+export function throwPreview(
+  world: World,
+  player: Player,
+): ThrowPreview | null {
+  if (player.held === null || player.life.kind === "dead") return null;
+  const isBomb = player.held.kind === "bomb";
+  return {
+    flight: flightFor(world, player),
+    impactRadius: isBomb
+      ? bombBlast(world, player.id).radius
+      : world.config.throwing.enemyLandingRadius,
+    isBomb,
+  };
 }
 
 /** 持っている人が自爆したときなど。その場に落とす */

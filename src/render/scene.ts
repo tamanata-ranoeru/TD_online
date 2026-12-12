@@ -7,7 +7,10 @@ import {
   type Texture,
 } from "pixi.js";
 import {
+  bombBlast,
+  flightPosition,
   rackSlotPosition,
+  throwPreview,
   type Body,
   type GameEvent,
   type Player,
@@ -22,6 +25,11 @@ const PLAYER_COLORS = [0xff6b6b, 0x4dabf7, 0xffd43b, 0x69db7c];
 
 /** 予兆の間に、体がふくらむ大きさ */
 const TELEGRAPH_GROW = 0.5;
+
+/** 投げる先の点線の点の数 */
+const PREVIEW_DOTS = 9;
+/** 置いてある爆弾の爆発の範囲を出し始める、残りの秒数 */
+const BLAST_WARNING_SECONDS = 1.2;
 
 const lerp = (from: number, to: number, t: number): number =>
   from + (to - from) * t;
@@ -70,7 +78,8 @@ function centered(texture: Texture): Sprite {
 }
 
 export type Scene = {
-  draw(world: World, alpha: number): void;
+  /** viewerId は、この画面で操作している人。投げる先の印はその人の分だけ出す */
+  draw(world: World, alpha: number, viewerId: number): void;
   addEvents(events: readonly GameEvent[]): void;
 };
 
@@ -84,10 +93,14 @@ export function createScene(app: Application, textures: Textures): Scene {
   const shadows = new Container();
   const statics = new Container();
   const coins = new Container();
+  /** 地面に描く印(投げる先・爆発の範囲) */
+  const marks = new Graphics();
   const actors = new Container();
   actors.sortableChildren = true;
   const labels = new Container();
-  root.addChild(shadows, statics, coins, actors, labels);
+  /** 宙に描く印(投げる先の点線)。キャラクターより手前 */
+  const arcs = new Graphics();
+  root.addChild(shadows, statics, coins, marks, actors, labels, arcs);
   const effects = createEffects();
   root.addChild(effects.layer);
 
@@ -150,13 +163,50 @@ export function createScene(app: Application, textures: Textures): Scene {
     aim?.position.set(player.facingX * 9, player.facingY * 9 + 2);
   };
 
+  /** 持っている物を今投げたら、どこに落ちてどこまで巻き込むか */
+  const drawThrowPreview = (
+    world: World,
+    player: Player,
+    alpha: number,
+  ): void => {
+    const preview = throwPreview(world, player);
+    if (preview === null) return;
+    // 本体は補間した位置に描くので、印も同じだけずらす
+    const shown = screenPosition(player, alpha);
+    const dx = shown.x - player.x;
+    const dy = shown.y - player.y;
+    const { flight } = preview;
+    const color = preview.isBomb ? 0xff8c2a : 0xd0d8e8;
+    for (let i = 1; i < PREVIEW_DOTS; i += 1) {
+      const at = flightPosition(
+        world,
+        flight,
+        flight.startTick + (flight.durationTicks * i) / PREVIEW_DOTS,
+      );
+      arcs
+        .rect(Math.round(at.x + dx), Math.round(at.y + dy - at.z), 1, 1)
+        .fill({ color: 0xffffff, alpha: 0.8 });
+    }
+    const toX = flight.toX + dx;
+    const toY = flight.toY + dy;
+    marks
+      .circle(toX, toY, preview.impactRadius)
+      .fill({ color, alpha: 0.12 })
+      .circle(toX, toY, preview.impactRadius)
+      .stroke({ color, width: 1, alpha: 0.6 })
+      .circle(toX, toY, 2)
+      .stroke({ color: 0xffffff, width: 1, alpha: 0.9 });
+  };
+
   return {
     addEvents(events) {
       effects.add(events);
     },
 
-    draw(world, alpha) {
+    draw(world, alpha, viewerId) {
       const { width, height } = world.config.field;
+      marks.clear();
+      arcs.clear();
       ground.clear().rect(0, 0, width, height).fill(0x1b2433);
       for (let gx = 0; gx < width; gx += 24) {
         ground.rect(gx, 0, 1, height).fill({ color: 0x223047 });
@@ -221,10 +271,19 @@ export function createScene(app: Application, textures: Textures): Scene {
           const label = fusePool.get(bomb.id);
           label.text = String(Math.ceil(bomb.fuseLeft / TICK_RATE));
           label.position.set(x, y - z - 9);
+          // 爆発が近づいたら、巻き込む範囲を出す(逃げる・巻き込む判断のため)
+          if (bomb.fuseLeft <= BLAST_WARNING_SECONDS * TICK_RATE && z <= 0.5) {
+            const { radius } = bombBlast(world, bomb.ownerId);
+            marks
+              .circle(x, y, radius)
+              .stroke({ color: 0xff5050, width: 1, alpha: 0.7 });
+          }
         }
       }
 
       for (const player of world.players) drawPlayer(world, player, alpha);
+      const viewer = world.players.find((p) => p.id === viewerId);
+      if (viewer !== undefined) drawThrowPreview(world, viewer, alpha);
 
       shadowPool.sweep();
       coinPool.sweep();

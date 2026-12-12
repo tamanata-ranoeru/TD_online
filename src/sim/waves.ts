@@ -16,7 +16,11 @@ const EDGE_MAX = 0.9;
 export function buildSchedule(world: World, wave: WaveDef): Spawn[] {
   const spawns: Spawn[] = [];
   const lastTick = wave.durationTicks - wave.quietTicksAtEnd;
-  for (let tick = 0; tick < lastTick; tick += wave.groupIntervalTicks) {
+  const interval = Math.max(
+    1,
+    Math.round(wave.groupIntervalTicks * world.groupIntervalMultiplier),
+  );
+  for (let tick = 0; tick < lastTick; tick += interval) {
     const side = wave.sides[world.rng.nextInt(0, wave.sides.length)] ?? "top";
     const center = edgePoint(world, side, world.rng.next());
     const kinds = [

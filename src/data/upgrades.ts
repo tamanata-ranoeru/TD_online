@@ -37,14 +37,14 @@ export const UPGRADES: Record<UpgradeKind, UpgradeDef> = {
     description: "速く走れる",
     cost: 5,
     costStep: 3,
-    amount: 0.15,
+    amount: 0.3,
   },
   throwDistance: {
     name: "投げる距離",
     description: "遠くまで投げられる",
     cost: 5,
     costStep: 3,
-    amount: 0.2,
+    amount: 0.3,
   },
   landingImpact: {
     name: "着地の衝撃",
@@ -58,14 +58,14 @@ export const UPGRADES: Record<UpgradeKind, UpgradeDef> = {
     description: "爆弾の威力と範囲が上がる",
     cost: 8,
     costStep: 4,
-    amount: 0.2,
+    amount: 0.35,
   },
   selfDestructPower: {
     name: "自爆の威力",
     description: "自爆の威力と範囲が上がる",
     cost: 5,
     costStep: 3,
-    amount: 0.3,
+    amount: 0.4,
   },
   respawnTime: {
     name: "早い復活",

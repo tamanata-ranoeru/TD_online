@@ -12,6 +12,7 @@ import {
   testWorld,
 } from "./test-helpers";
 import type { Bomb, World } from "./types";
+import { throwPreview } from "./throwing";
 import { buildSchedule, buyUpgrade, rerollUpgrades, setReady } from "./waves";
 import { createWorld, step } from "./world";
 
@@ -172,6 +173,23 @@ describe("つかむ・投げる", () => {
     expect(world.bombs).toHaveLength(0);
   });
 
+  it("投げる先の予測は、実際に着地する場所と同じ", () => {
+    const world = testWorld();
+    standAtRack(world);
+    const player = player0(world);
+    expect(throwPreview(world, player)).toBeNull();
+    run(world, 1, press);
+    const preview = throwPreview(world, player);
+    expect(preview?.isBomb).toBe(true);
+    expect(preview?.impactRadius).toBe(30);
+
+    run(world, 15);
+    const bomb = world.bombs[0];
+    expect(bomb?.carry.kind).toBe("free");
+    expect(bomb?.x).toBeCloseTo(preview?.flight.toX ?? NaN);
+    expect(bomb?.y).toBeCloseTo(preview?.flight.toY ?? NaN);
+  });
+
   it("持っている敵にはぶつかっても自爆しない", () => {
     const world = testWorld();
     const player = player0(world);
@@ -287,6 +305,21 @@ describe("ウェーブと強化", () => {
     });
     expect(spawns).toHaveLength(50);
     expect(spawns.every((s) => s.x < 0)).toBe(true);
+  });
+
+  it("人数が少ないと群れの間隔が空き、群れ 1 つの数は変わらない", () => {
+    const config = {
+      ...testConfig(),
+      groupIntervalMultiplierByPlayers: [1, 2],
+    };
+    const world = createWorld(config, 1, 1);
+    const spawns = buildSchedule(world, {
+      ...quietWave(100),
+      groupIntervalTicks: 10,
+      smallPerGroup: 5,
+    });
+    expect(spawns).toHaveLength(25);
+    expect(spawns.filter((s) => s.tick === 20)).toHaveLength(5);
   });
 });
 

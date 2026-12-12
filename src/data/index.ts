@@ -1,6 +1,7 @@
 export { BOMB, BOMB_RACK } from "./bomb";
 export {
   ENEMIES,
+  ENEMY_GROUP_INTERVAL_MULTIPLIER_BY_PLAYERS,
   ENEMY_HP_MULTIPLIER_BY_PLAYERS,
   MAX_ENEMIES,
   type EnemyKind,

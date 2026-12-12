@@ -1,4 +1,4 @@
-import { TICK_RATE, UPGRADES } from "../data";
+import { TICK_RATE, UPGRADE_KINDS, UPGRADES, type UpgradeKind } from "../data";
 import { upgradeCost, type World } from "../sim";
 
 export type Screen = "title" | "playing" | "paused";
@@ -27,6 +27,22 @@ function element<K extends keyof HTMLElementTagNameMap>(
 
 const secondsLeft = (ticks: number): string =>
   String(Math.max(0, Math.ceil(ticks / TICK_RATE)));
+
+/** 1 段階でどれだけ変わるか */
+function effectText(kind: UpgradeKind): string {
+  const { amount } = UPGRADES[kind];
+  if (kind === "baseRepair") return `体力 +${String(amount)}`;
+  if (kind === "respawnTime") return `-${String(Math.round(amount * 100))}%`;
+  return `+${String(Math.round(amount * 100))}%`;
+}
+
+/** 買った強化の段階の一覧(画面の上に出す) */
+function levelsText(levels: Record<UpgradeKind, number>): string {
+  const bought = UPGRADE_KINDS.filter(
+    (kind) => kind !== "baseRepair" && levels[kind] > 0,
+  ).map((kind) => `${UPGRADES[kind].name} ${String(levels[kind])}`);
+  return bought.length === 0 ? "" : `   強化: ${bought.join("・")}`;
+}
 
 /** 所持金・拠点の体力・ウェーブ数・強化の画面・タイトルと結果(DOM) */
 export function createHud(root: HTMLElement, actions: HudActions): Hud {
@@ -98,7 +114,7 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
       }
       const def = UPGRADES[kind];
       const cost = upgradeCost(world, player, kind);
-      button.innerHTML = `<b>${String(index + 1)}. ${def.name}</b><br>${def.description}<br>Lv ${String(player.levels[kind])} → ${String(player.levels[kind] + 1)} / ${String(cost)} 円`;
+      button.innerHTML = `<b>${String(index + 1)}. ${def.name}</b><br>${def.description}(${effectText(kind)})<br>Lv ${String(player.levels[kind])} → ${String(player.levels[kind] + 1)} / ${String(cost)} 円`;
       button.disabled = player.money < cost;
       button.addEventListener("click", () => {
         actions.onBuy(index);
@@ -146,7 +162,7 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
           : phase.kind === "shop"
             ? `次はウェーブ ${String(phase.nextWave + 1)}`
             : "";
-      top.textContent = `${waveText}   拠点 ${String(world.base.hp)}/${String(world.config.base.hp)}   所持金 ${String(player?.money ?? 0)}`;
+      top.textContent = `${waveText}   拠点 ${String(world.base.hp)}/${String(world.config.base.hp)}   所持金 ${String(player?.money ?? 0)}${player === undefined ? "" : levelsText(player.levels)}`;
 
       renderShop(world);
 

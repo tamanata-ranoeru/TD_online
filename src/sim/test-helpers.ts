@@ -59,6 +59,7 @@ export function testConfig(): SimConfig {
       },
     },
     hpMultiplierByPlayers: [1, 1],
+    groupIntervalMultiplierByPlayers: [1, 1],
     // 敵が自動では出てこないウェーブ。敵はテストの中で置く
     waves: [quietWave(1000), quietWave(1000)],
     base: { hp: 10, radius: 10 },

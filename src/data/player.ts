@@ -10,7 +10,7 @@ export const PLAYER = {
   /** 持っている物を描く・置く、頭の上の高さ */
   carryHeight: 9,
   /** 投げる距離 */
-  throwDistance: 110,
+  throwDistance: 65,
   /** 振りかぶり。この間は止まる */
   windupTicks: seconds(0.15),
   /** 自爆の予兆。この間は動けない */
@@ -27,9 +27,9 @@ export const PLAYER = {
 /** 投げた物の飛び方(爆弾・敵・味方に共通) */
 export const THROW = {
   /** 投げてから着地するまで */
-  flightTicks: seconds(0.6),
+  flightTicks: seconds(0.45),
   /** 放物線のいちばん高いところ */
-  arcHeight: 32,
+  arcHeight: 24,
   /** 投げられた敵が着地したときの、自分と周りの敵へのダメージ */
   enemyLandingDamage: 2,
   enemyLandingRadius: 16,

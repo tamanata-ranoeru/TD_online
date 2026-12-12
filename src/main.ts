@@ -67,6 +67,6 @@ app.ticker.add((ticker) => {
       pending -= TICK_MS;
     }
   }
-  if (world !== null) scene.draw(world, pending / TICK_MS);
+  if (world !== null) scene.draw(world, pending / TICK_MS, MY_PLAYER_ID);
   hud.update(screen, world);
 });

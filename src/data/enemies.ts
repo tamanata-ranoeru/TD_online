@@ -40,3 +40,11 @@ export const MAX_ENEMIES = 512;
 export const ENEMY_HP_MULTIPLIER_BY_PLAYERS: readonly number[] = [
   1, 1, 1.5, 2, 2.5,
 ];
+
+/**
+ * 人数ごとの、群れが出る間隔の倍率。添字が人数(CPU を含む)。
+ * 人数が少ないほど間隔を空けて、来る群れの数を減らす。群れ 1 つの数は変えない(1 回の爆発で巻き込める密度を保つ)
+ */
+export const ENEMY_GROUP_INTERVAL_MULTIPLIER_BY_PLAYERS: readonly number[] = [
+  1, 1.8, 1.3, 1.1, 1,
+];
