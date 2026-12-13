@@ -11,6 +11,9 @@
 - ICE に使う STUN・TURN は Cloudflare のもの。PeerJS の `config.iceServers` に渡す
   - MVP は STUN(`stun:stun.cloudflare.com:3478`)だけ
   - TURN は後の版で入れる。認証情報は Cloudflare Workers などのサーバーで発行し、ブラウザはそれを受け取る(API トークンをブラウザに置かない)
+  - TURN を入れたら、配信者モードのホストは中継だけを使う(`iceTransportPolicy: "relay"`)。IP アドレスを参加者に見せないため(`specs/rules.md` の「安全と通信のトラブル」)
+- 部屋に入るときは、ゲームの版の番号を送る。ホストは版が違えば断る(後の版)
+- ホストは参加者ごとに、1 秒に受け取るメッセージの数に上限を付ける(後の版)
 
 ## 送り方は 2 種類
 
