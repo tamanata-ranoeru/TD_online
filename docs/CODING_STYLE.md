@@ -18,7 +18,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 | 対象 | 書き方 | 例 |
 |---|---|---|
-| 変数・関数・メソッド | camelCase | `spawnEnemy`, `bulletCount` |
+| 変数・関数・メソッド | camelCase | `spawnEnemy`, `carriedMoney` |
 | クラス・型・interface・enum | PascalCase | `Player`, `EnemyState` |
 | 定数(モジュール直下の変わらない値) | UPPER_SNAKE_CASE | `MAX_PLAYERS`, `TICK_RATE` |
 | ファイル | kebab-case | `enemy-spawner.ts` |
@@ -37,9 +37,9 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
   ```ts
   type GameEvent =
-    | { kind: "enemyKilled"; enemyId: number; tick: number }
-    | { kind: "coinPicked"; coinId: number; playerId: PlayerId; tick: number }
-    | { kind: "playerExploded"; playerId: PlayerId; x: number; y: number; tick: number };
+    | { kind: "enemyRepelled"; enemyId: number; tick: number }
+    | { kind: "moneyPicked"; moneyId: number; playerId: PlayerId; tick: number }
+    | { kind: "playerDied"; playerId: PlayerId; x: number; y: number; tick: number };
   ```
 
 - `enum` は使わず、文字列リテラルの共用体か `as const` のオブジェクトにする
@@ -68,7 +68,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 同じ入力から同じ結果を出す
 
-テストと試合の記録の再現のため(`docs/ARCHITECTURE.md`)。ブラウザどうしで結果を完全にそろえる必要はない(ずれは許して、一部だけ直す)。
+テストと試合の記録の再現のため(`docs/ARCHITECTURE.md`)。ブラウザどうしで結果をそろえるためではない(そろえるものはホストが決めて配る)。
 
 - 時間は固定の刻み(tick)で進める。`Date.now()` や `requestAnimationFrame` の経過時間をシミュレーションに使わない
 - 乱数は `Math.random()` を使わず、シード付きの乱数を使う
@@ -76,7 +76,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 数値をコードに直接書かない
 
-- 調整しうる数値(体力・ダメージ・速さ・時間・値段・倍率など)は `src/data/` に置き、名前を付けて使う
+- 調整しうる数値(速さ・時間・額・値段・範囲など)は `src/data/` に置き、名前を付けて使う
 - コードに直接書いてよいのは、0・1 や配列の添字のように意味が自明なものだけ
 
 ### 通信
@@ -84,8 +84,8 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 - 送るメッセージは判別共用体で定義し、1 か所(`src/net/messages.ts`)にまとめる
 - 送るメッセージは `docs/NETWORK.md` の一覧に従う。一覧にないものを足すときは、先に一覧を直す
 - 誰が決めるかは `docs/ARCHITECTURE.md` に従う
-  - 本人が決めるもの(位置・自分が当たったか・お金を拾った)は、ホストは確かめずにそのまま受け入れる
-  - ホストが決めるもの(つかむ関係・拠点の体力・所持金と強化)は、ホストが取り合いや所持金を確かめる。これはルールどおりに決めるためで、チート対策ではない
+  - 本人が決めるもの(位置・自分が死んだか)は、ホストは確かめずにそのまま受け入れる
+  - ホストが決めるもの(お金・司令席・砲撃・ヤバい敵・買い物)は、ホストが取り合いや使える額を確かめる。これはルールどおりに決めるためで、チート対策ではない
 - チートは防がない。友達同士で遊ぶ前提なので、不正な報告を見つける仕組みは作らない
 
 ## テスト
