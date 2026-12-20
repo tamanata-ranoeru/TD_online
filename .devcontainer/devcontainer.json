@@ -48,6 +48,9 @@
   // (Git の認証情報が使えるのは接続後のため。postAttachCommand にすると、接続のたびにターミナルが開く。
   //  ~/.claude はホストにマウントしているので、一度入れれば作り直しても残る)
 
+  // [個別] 開発サーバー(Vite)。ターミナル以外から起動しても、ホストのブラウザで開けるように
+  "forwardPorts": [5173],
+
   "customizations": {
     "vscode": {
       "extensions": ["anthropic.claude-code"],
