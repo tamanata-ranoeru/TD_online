@@ -36,6 +36,33 @@
         padding: 6px 12px;
         cursor: pointer;
       }
+      [hidden] {
+        display: none !important;
+      }
+      .hud-top,
+      .hud-guide {
+        position: absolute;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 4px 12px;
+        background: rgba(0, 0, 0, 0.55);
+        white-space: pre;
+        font-size: 16px;
+      }
+      .hud-top {
+        top: 8px;
+      }
+      .hud-guide {
+        bottom: 12px;
+      }
+      .hud-feed {
+        position: absolute;
+        right: 8px;
+        top: 48px;
+        text-align: right;
+        font-size: 14px;
+        text-shadow: 0 0 3px #000;
+      }
       .hud-overlay {
         position: absolute;
         top: 50%;

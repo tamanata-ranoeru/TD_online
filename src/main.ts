@@ -15,18 +15,23 @@ import {
 } from "./net";
 import { createRenderer, createScene } from "./render";
 import {
-  NO_INPUT,
   createWorld,
+  findPlayer,
+  runCommand,
   step,
+  type PlayerCommand,
   type PlayerInput,
   type World,
 } from "./sim";
 import {
   createBot,
   createHud,
-  createKeyboardInput,
+  createInput,
+  type Bot,
+  type KeyAction,
   type LobbyInfo,
   type Screen,
+  type ViewMode,
 } from "./ui";
 
 const container = document.getElementById("game");
@@ -37,11 +42,12 @@ if (container === null || uiRoot === null) {
 
 const app = await createRenderer(container);
 const scene = createScene(app);
-const keyboard = createKeyboardInput(window);
 
 const TICK_MS = 1000 / TICK_RATE;
 /** 処理が詰まったときに、まとめて進める tick の上限 */
 const MAX_TICKS_PER_FRAME = 5;
+/** 1 台で試すときのマーモットの数(docs/specs/mvp.md) */
+const SOLO_PLAYERS = 3;
 
 // 確認用の仕掛け(docs/TESTING.md)。
 // ?bot=1 自動で動く、?lag=150&loss=5 わざと遅らせる・捨てる、?debug=1 画面の隅に様子を出す
@@ -65,9 +71,11 @@ type Mode =
 let mode: Mode = { kind: "solo" };
 let world: World | null = null;
 let screen: Screen = "title";
+/** 今操作しているマーモット。1 台で試すときは切り替えられる */
 let myId = 0;
+let view: ViewMode = "topDown";
 let lobby: LobbyInfo | null = null;
-let bot: ReturnType<typeof createBot> | null = null;
+let bots = new Map<number, Bot>();
 let pending = 0;
 
 const session = (): HostSession | ClientSession | null =>
@@ -78,7 +86,13 @@ const beginMatch = (started: World, id: number): void => {
   myId = id;
   screen = "playing";
   pending = 0;
-  bot = useBot ? createBot(id) : null;
+  bots = new Map(
+    started.localIds.map((localId) => [
+      localId,
+      createBot(localId, (Date.now() + localId) >>> 0),
+    ]),
+  );
+  scene.reset();
 };
 
 const updateMembers = (members: Member[]): void => {
@@ -89,8 +103,9 @@ const startSolo = (): void => {
   mode = { kind: "solo" };
   lobby = null;
   // 乱数のシードは試合ごとに変える(sim の中では Date.now を使わない)
+  const localIds = Array.from({ length: SOLO_PLAYERS }, (_, id) => id);
   beginMatch(
-    createWorld(Date.now() >>> 0, 1, { role: "solo", localIds: [0] }),
+    createWorld(Date.now() >>> 0, SOLO_PLAYERS, { role: "solo", localIds }),
     0,
   );
 };
@@ -197,8 +212,55 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 
-const sampleInput = (current: World): PlayerInput =>
-  bot === null ? keyboard.sample() : bot.sample(current);
+const command = (playerId: number, order: PlayerCommand): void => {
+  if (world !== null && screen === "playing") {
+    runCommand(world, playerId, order);
+  }
+};
+
+const onKey = (action: KeyAction): void => {
+  if (world === null || screen !== "playing") return;
+  switch (action) {
+    case "seat": {
+      const isSeated = findPlayer(world, myId)?.status.kind === "seated";
+      command(myId, { kind: isSeated ? "leave" : "sit" });
+      break;
+    }
+    case "toggleView":
+      view = view === "topDown" ? "firstPerson" : "topDown";
+      break;
+    case "switchPlayer": {
+      const { localIds } = world;
+      const next = (localIds.indexOf(myId) + 1) % localIds.length;
+      myId = localIds[next] ?? myId;
+      break;
+    }
+  }
+};
+
+const input = createInput(window, {
+  onKey,
+  onPoint: (clientX, clientY, isSecondary) => {
+    if (world === null) return;
+    if (findPlayer(world, myId)?.status.kind !== "seated") return;
+    const at = scene.mapPointAt(world, clientX, clientY);
+    if (at !== null)
+      command(myId, { kind: isSecondary ? "mark" : "fire", ...at });
+  },
+});
+
+/** 操作している 1 匹は入力で、残りは自動で動かす(?bot=1 なら全部自動) */
+const sampleInputs = (current: World): PlayerInput[] =>
+  current.players.map((player) => {
+    const bot = bots.get(player.id);
+    if (player.id === myId && !useBot) {
+      return input.sample(view, { x: player.facingX, y: player.facingY });
+    }
+    if (bot === undefined) return { moveX: 0, moveY: 0 };
+    const order = bot.command(current);
+    if (order !== null) command(player.id, order);
+    return bot.sample(current);
+  });
 
 const debugText = (): string | null => {
   if (!showDebug) return null;
@@ -227,23 +289,25 @@ app.ticker.add((ticker) => {
   if (current !== null && screen === "playing") {
     pending = Math.min(pending + ticker.deltaMS, TICK_MS * MAX_TICKS_PER_FRAME);
     while (pending >= TICK_MS) {
-      const input = sampleInput(current);
-      step(
-        current,
-        current.players.map((p) =>
-          current.localIds.includes(p.id) ? input : NO_INPUT,
-        ),
-      );
+      step(current, sampleInputs(current));
+      scene.addEvents(current.events);
+      hud.addEvents(current.events);
       session()?.afterStep(current);
       pending -= TICK_MS;
     }
   }
   // 確実な道で送るものは、フレームの終わりにまとめて送る
   session()?.flush();
-  if (current !== null) scene.draw(current, pending / TICK_MS);
+  if (current !== null) {
+    const elapsed = screen === "playing" ? ticker.deltaMS / 1000 : 0;
+    scene.draw(current, myId, view, pending / TICK_MS, elapsed);
+  }
   hud.update({
     screen,
     lobby,
+    world: current,
+    myId,
+    view,
     debug: debugText(),
   });
 });

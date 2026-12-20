@@ -12,7 +12,11 @@ export function worldHash(world: World): number {
   };
   mix(world.tick);
   for (const p of world.players) {
-    [p.id, p.x, p.y, p.facingX, p.facingY].forEach(mix);
+    [p.x, p.y, p.facingX, p.facingY, p.carried, p.banked].forEach(mix);
+    mix(["outside", "seated", "dead"].indexOf(p.status.kind));
   }
+  for (const m of world.money) [m.id, m.x, m.y, m.value].forEach(mix);
+  for (const e of world.enemies) [e.id, e.x, e.y].forEach(mix);
+  for (const s of world.shells) [s.id, s.x, s.y, s.ticksLeft].forEach(mix);
   return hash >>> 0;
 }

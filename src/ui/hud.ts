@@ -1,3 +1,9 @@
+import { createFeed } from "./feed";
+import { button, element } from "./dom";
+import type { ViewMode } from "./input";
+import { createMatchHud, buildResult } from "./match-hud";
+import type { GameEvent, World } from "../sim";
+
 /** title: タイトル、lobby: 部屋の中(開始待ち)、closed: つながりが切れた */
 export type Screen = "title" | "lobby" | "playing" | "paused" | "closed";
 
@@ -14,6 +20,10 @@ export type LobbyInfo = {
 export type HudState = {
   screen: Screen;
   lobby: LobbyInfo | null;
+  world: World | null;
+  /** 今操作しているマーモット */
+  myId: number;
+  view: ViewMode;
   /** 確認用の表示(?debug=1)。なければ null */
   debug: string | null;
 };
@@ -29,51 +39,42 @@ export type HudActions = {
 
 export type Hud = {
   update(state: HudState): void;
+  addEvents(events: readonly GameEvent[]): void;
 };
-
-function element<K extends keyof HTMLElementTagNameMap>(
-  tag: K,
-  className: string,
-  parent: HTMLElement,
-  text?: string,
-): HTMLElementTagNameMap[K] {
-  const el = document.createElement(tag);
-  el.className = className;
-  if (text !== undefined) el.textContent = text;
-  parent.appendChild(el);
-  return el;
-}
-
-function button(parent: HTMLElement, text: string, onClick: () => void) {
-  const el = element("button", "", parent, text);
-  el.addEventListener("click", onClick);
-  return el;
-}
 
 /** 最初に入っている部屋のコード(?room=XXXXX で開いたとき) */
 function roomFromUrl(): string {
   return new URLSearchParams(location.search).get("room") ?? "";
 }
 
-/** タイトル・部屋・一時停止・切断の画面(DOM) */
+const HOW_TO_PLAY = [
+  "夜明けまでに、3 匹で目標額を巣穴へ持ち帰ろう。奥ほど高い。死ぬと全部落とす",
+  "移動: WASD / 矢印キー ・ 見え方を変える: V ・ 操作する 1 匹を替える: Tab",
+  "司令席: 巣穴の中で E ・ 砲撃: クリック ・ 印: 右クリック",
+];
+
+/** タイトル・部屋・試合中の表示・結果・一時停止・切断の画面(DOM) */
 export function createHud(root: HTMLElement, actions: HudActions): Hud {
+  const match = createMatchHud(root);
+  const feed = createFeed(root);
   const overlay = element("div", "hud-overlay", root);
   const debug = element("div", "hud-debug", root);
   let overlayKey = "";
   let current: HudState | null = null;
 
+  const isOver = (state: HudState): boolean =>
+    state.world !== null && state.world.phase.kind !== "night";
+
   window.addEventListener("keydown", (event) => {
-    if (current === null) return;
-    // 名前やコードを打っている間は、ゲームの操作にしない
+    if (current === null || event.code !== "Enter" || event.repeat) return;
+    // 入力欄やボタンの上では、そちらの Enter を優先する
     if (event.target instanceof HTMLInputElement) return;
-    if (current.screen === "title") {
-      if (event.code === "Enter") actions.onSolo();
-      return;
-    }
-    if (current.screen === "lobby") {
-      if (event.code === "Enter" && current.lobby?.isHost === true) {
-        actions.onStartMatch();
-      }
+    if (event.target instanceof HTMLButtonElement) return;
+    if (current.screen === "title") actions.onSolo();
+    else if (current.screen === "lobby") {
+      if (current.lobby?.isHost === true) actions.onStartMatch();
+    } else if (current.screen === "playing" && isOver(current)) {
+      actions.onSolo();
     }
   });
 
@@ -88,7 +89,7 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
 
   const buildTitle = (box: HTMLElement): void => {
     element("h1", "", box, "TD_online");
-    element("p", "", box, "移動: WASD / 矢印キー");
+    for (const line of HOW_TO_PLAY) element("p", "", box, line);
     const row = element("div", "button-row", box);
     button(row, "1 人で遊ぶ(Enter)", () => {
       actions.onSolo();
@@ -107,12 +108,15 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
       return name.value;
     };
     const buttons = element("div", "button-row", box);
-    button(buttons, "部屋を作る", () => {
+    const host = button(buttons, "部屋を作る", () => {
       actions.onHost(remember());
     });
-    button(buttons, "部屋に入る", () => {
+    const join = button(buttons, "部屋に入る", () => {
       actions.onJoin(code.value, remember());
     });
+    // お金や敵の同期は段階 2 で作る。それまでは画面ごとに食い違うので、入れないようにする
+    for (const control of [name, code, host, join]) control.disabled = true;
+    element("p", "", box, "複数人で遊ぶのは準備中(試作の段階 2)");
   };
 
   const buildLobby = (box: HTMLElement, lobby: LobbyInfo): void => {
@@ -138,11 +142,18 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
   };
 
   return {
+    addEvents(events) {
+      feed.add(events);
+    },
+
     update(state) {
       current = state;
-      const { screen, lobby } = state;
+      const { screen, lobby, world } = state;
       debug.hidden = state.debug === null;
       debug.textContent = state.debug ?? "";
+      const isPlaying = screen === "playing" || screen === "paused";
+      match.update(isPlaying ? world : null, state.myId, state.view);
+      feed.update(isPlaying);
 
       if (screen === "title") {
         showOverlay("title", buildTitle);
@@ -159,6 +170,13 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
           element("h1", "", box, "ホストとのつながりが切れました");
           button(box, "タイトルへ", () => {
             actions.onBackToTitle();
+          });
+        });
+      } else if (world !== null && isOver(state)) {
+        showOverlay("result", (box) => {
+          buildResult(box, world);
+          button(box, "もう一度(Enter)", () => {
+            actions.onSolo();
           });
         });
       } else {
