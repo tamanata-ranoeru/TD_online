@@ -78,10 +78,6 @@ describe("お金", () => {
         input.moveX = rng.next() * 2 - 1;
         input.moveY = rng.next() * 2 - 1;
       }
-      // 席に座ったままにならないよう、外へ出す
-      for (const p of world.players) {
-        if (p.status.kind === "seated") p.status = { kind: "outside" };
-      }
       step(world, inputs);
       deaths += world.events.filter((e) => e.kind === "died").length;
       expect(total()).toBe(before);

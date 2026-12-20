@@ -1,5 +1,5 @@
 import { TICK_RATE } from "../data";
-import { isInNest, totalBanked, type World } from "../sim";
+import { earnedBy, totalBanked, type World } from "../sim";
 import { element, playerName } from "./dom";
 
 const seconds = (ticks: number): number => Math.ceil(ticks / TICK_RATE);
@@ -15,17 +15,12 @@ function guideText(world: World, myId: number): string {
   const me = world.players.find((p) => p.id === myId);
   if (me === undefined || world.phase.kind !== "night") return "";
   if (me.status.kind === "dead") {
-    return `司令席で復活するまで ${String(seconds(me.status.ticksLeft))}`;
+    return `巣穴で復活するまで ${String(seconds(me.status.ticksLeft))}`;
   }
   if (me.status.kind === "seated") {
     const wait = seconds(world.shellCooldown);
-    const gun =
-      wait > 0 ? `砲撃まで ${String(wait)} 秒` : "クリック: 砲撃できる";
-    return `${gun} ・ 右クリック: 印 ・ E: 席を離れる`;
-  }
-  const isFree = !world.players.some((p) => p.status.kind === "seated");
-  if (isInNest(world, me)) {
-    return isFree ? "E: 司令席に座る" : "司令席は使用中";
+    const gun = wait > 0 ? `砲撃まで ${String(wait)} 秒` : "他をクリック: 砲撃";
+    return `扉をクリック: 開け閉め(2 枚まで) ・ ${gun} ・ 右クリック: 印か扉のカメラ`;
   }
   return "";
 }
@@ -44,8 +39,12 @@ export function createMatchHud(root: HTMLElement) {
       top.textContent = [
         `夜明けまで ${clock(world.phase.ticksLeft)}`,
         `全員 ${String(totalBanked(world))} / ${String(world.config.night.target)}`,
-        `${playerName(myId)}: 持っている ${String(me.carried)}`,
-        `持ち帰った ${String(me.banked)}`,
+        ...(me.id === world.commanderId
+          ? [`${playerName(myId)}(司令): 取り分 ${String(earnedBy(world, me))}`]
+          : [
+              `${playerName(myId)}: 持っている ${String(me.carried)}`,
+              `持ち帰った ${String(me.banked)}`,
+            ]),
       ].join("   ");
       guide.textContent = guideText(world, myId);
       guide.hidden = guide.textContent === "";
@@ -56,6 +55,7 @@ export function createMatchHud(root: HTMLElement) {
 export function buildResult(box: HTMLElement, world: World): void {
   const isWon = world.phase.kind === "won";
   element("h1", "", box, isWon ? "夜を越えた!" : "目標に届かなかった…");
+  const earnings = world.players.map((player) => earnedBy(world, player));
   const total = String(totalBanked(world));
   element(
     "p",
@@ -63,10 +63,13 @@ export function buildResult(box: HTMLElement, world: World): void {
     box,
     `全員で ${total} / 目標 ${String(world.config.night.target)}`,
   );
-  const ranking = [...world.players].sort((a, b) => b.banked - a.banked);
-  ranking.forEach((player, index) => {
-    const crown = index === 0 && player.banked > 0 ? " ← 一番の稼ぎ" : "";
-    const line = `${playerName(player.id)} ${String(player.banked)}${crown}`;
+  const ranking = world.players
+    .map(({ id }, index) => ({ id, earned: earnings[index] ?? 0 }))
+    .sort((a, b) => b.earned - a.earned);
+  ranking.forEach(({ id, earned }, index) => {
+    const crown = index === 0 && earned > 0 ? " ← 一番の稼ぎ" : "";
+    const role = id === world.commanderId ? "(司令の取り分)" : "";
+    const line = `${playerName(id)}${role} ${String(earned)}${crown}`;
     element("p", "", box, line);
   });
 }

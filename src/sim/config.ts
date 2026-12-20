@@ -1,5 +1,7 @@
 import {
   COLLECTOR,
+  COMMANDER,
+  DOOR,
   FAKE_MONEY,
   LAMP,
   MAP,
@@ -16,6 +18,8 @@ const DEFAULT_CONFIG = {
   vision: VISION,
   map: MAP,
   lamp: LAMP,
+  door: DOOR,
+  commander: COMMANDER,
   night: NIGHT,
   money: MONEY,
   shell: SHELL,

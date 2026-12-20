@@ -1,3 +1,4 @@
+import { hitDoorAt } from "./doors";
 import {
   distance,
   isTouching,
@@ -5,6 +6,7 @@ import {
   pushOut,
   steerAround,
 } from "./geometry";
+import { tileAt } from "./map";
 import { randomSpot } from "./money";
 import { pathDirection } from "./path";
 import { isExposed, killPlayer } from "./players";
@@ -118,17 +120,27 @@ function moveCollector(world: World, enemy: Collector): void {
   walk(world, enemy, enemy.wanderTo, collector.wanderSpeed);
 }
 
+/** 扉を叩ける、体の縁からの距離 */
+const DOOR_REACH = 3;
+
 function walk(world: World, enemy: Collector, to: Point, speed: number): void {
   const { map } = world;
   const { radius } = world.config.collector;
   // 巣穴には入れない
   const direction = steerAround(
     enemy,
-    pathDirection(map, enemy, to, true),
+    pathDirection(map, enemy, to, new Set([tileAt(map, map.nest)])),
     radius,
     map.nest,
   );
   const step = Math.min(speed, distance(enemy, to));
+  // 閉まった扉は回り道せず、叩いて破る
+  const reach = radius + DOOR_REACH;
+  const front = {
+    x: enemy.x + direction.x * reach,
+    y: enemy.y + direction.y * reach,
+  };
+  if (hitDoorAt(world, front)) return;
   moveBody(
     enemy,
     { x: direction.x * step, y: direction.y * step },

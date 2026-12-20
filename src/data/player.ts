@@ -5,7 +5,7 @@ export const PLAYER = {
   radius: 5,
   /** 移動の速さ(1 tick あたり) */
   speed: perSecond(95),
-  /** 死んでから、司令席で復活するまで */
+  /** 死んでから、巣穴で復活するまで */
   respawnTicks: seconds(3),
 };
 
@@ -18,6 +18,8 @@ export const VISION = {
   litRange: 450,
   /** 向きに関係なく見える、すぐ周りの距離 */
   nearRadius: 26,
+  /** 司令席の地図で、仲間の周りが見える距離。壁越しでも、仲間の背中側でも見える */
+  seatRadius: 120,
 };
 
 /** 三人称のカメラ */

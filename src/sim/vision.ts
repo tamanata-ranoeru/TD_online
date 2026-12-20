@@ -25,11 +25,14 @@ export function canSee(world: World, viewer: Player, at: Point): boolean {
   return far <= vision.range || isLit(world, at);
 }
 
-/** 司令席から見えるか。明かりに照らされた所と、外の人の誰かが見ている所だけ */
+/** 司令席から見えるか。明かりに照らされた所と、外の人の周りと、外の人が見ている所だけ */
 export const canSeeFromSeat = (world: World, at: Point): boolean =>
   isLit(world, at) ||
   world.players.some(
-    (player) => player.status.kind === "outside" && canSee(world, player, at),
+    (player) =>
+      player.status.kind === "outside" &&
+      (distance(player, at) <= world.config.vision.seatRadius ||
+        canSee(world, player, at)),
   );
 
 /** 心音の強さ(0〜1)。取り立て屋が近いほど強い。方向は教えない */

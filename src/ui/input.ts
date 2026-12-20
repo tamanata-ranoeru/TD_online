@@ -2,7 +2,7 @@ import { CAMERA } from "../data";
 import type { PlayerInput, Point } from "../sim";
 
 /** 押したときに 1 回だけ起きる操作 */
-export type KeyAction = "seat" | "switchPlayer" | "toggleSound";
+export type KeyAction = "switchPlayer" | "toggleSound";
 
 /** 前へ進む・後ずさりする */
 const AHEAD_KEYS: Record<string, number> = {
@@ -12,7 +12,7 @@ const AHEAD_KEYS: Record<string, number> = {
   ArrowDown: -1,
 };
 
-/** 左右に向きを変える */
+/** 左右に向きを変える。Shift を押している間は横歩き */
 const TURN_KEYS: Record<string, number> = {
   KeyA: -1,
   ArrowLeft: -1,
@@ -20,12 +20,12 @@ const TURN_KEYS: Record<string, number> = {
   ArrowRight: 1,
 };
 
+const STRAFE_KEYS = ["ShiftLeft", "ShiftRight"];
+
 /** 押している間だけ後ろを見る。進む向きは変わらないので、逃げながら見られる */
 const LOOK_BACK_KEY = "KeyQ";
 
 const ACTION_KEYS: Record<string, KeyAction> = {
-  KeyE: "seat",
-  Space: "seat",
   Tab: "switchPlayer",
   KeyM: "toggleSound",
 };
@@ -63,6 +63,7 @@ export function createInput(target: Window, actions: InputActions): Input {
     for (const code of down) sum += keys[code] ?? 0;
     return Math.sign(sum);
   };
+  const isStrafing = (): boolean => STRAFE_KEYS.some((code) => down.has(code));
   const viewYaw = (): number => yaw + (down.has(LOOK_BACK_KEY) ? Math.PI : 0);
 
   target.addEventListener("keydown", (event) => {
@@ -72,7 +73,8 @@ export function createInput(target: Window, actions: InputActions): Input {
     const isHeld =
       event.code in AHEAD_KEYS ||
       event.code in TURN_KEYS ||
-      event.code === LOOK_BACK_KEY;
+      event.code === LOOK_BACK_KEY ||
+      STRAFE_KEYS.includes(event.code);
     if (action === undefined && !isHeld) return;
     event.preventDefault();
     if (action === undefined) down.add(event.code);
@@ -101,7 +103,7 @@ export function createInput(target: Window, actions: InputActions): Input {
     },
     update(elapsedSeconds) {
       // 回り始めだけ遅くして、軽く押せば少しだけ向きを直せるようにする
-      const turn = total(TURN_KEYS);
+      const turn = isStrafing() ? 0 : total(TURN_KEYS);
       const gain = (CAMERA.turnSpeed * elapsedSeconds) / CAMERA.turnEaseSeconds;
       turnSpeed =
         turn === 0
@@ -112,11 +114,12 @@ export function createInput(target: Window, actions: InputActions): Input {
     },
     sample() {
       const ahead = total(AHEAD_KEYS);
+      const right = isStrafing() ? total(TURN_KEYS) : 0;
       const view = viewYaw();
       const heading = { x: Math.cos(yaw), y: Math.sin(yaw) };
       return {
-        moveX: heading.x * ahead,
-        moveY: heading.y * ahead,
+        moveX: heading.x * ahead - heading.y * right,
+        moveY: heading.y * ahead + heading.x * right,
         heading,
         facing: { x: Math.cos(view), y: Math.sin(view) },
       };

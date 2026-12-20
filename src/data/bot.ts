@@ -9,4 +9,7 @@ export const BOT = {
   returnMarginTicks: seconds(0.5),
   /** 同じ行き先をあきらめるまで */
   giveUpTicks: seconds(12),
+  /** 司令のとき、1 tick ごとに扉を見直す確率と、取り立て屋の何マス先まで見るか */
+  doorReactionRate: 0.06,
+  doorLookAhead: 4,
 };

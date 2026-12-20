@@ -7,7 +7,7 @@ import { createThirdPersonView } from "./third-person";
 
 export type Scene = {
   /**
-   * viewerId の人の画面を描く。司令席にいれば地図、外なら三人称。yaw はカメラの向き。
+   * viewerId の人の画面を描く。司令なら地図と監視カメラ、外なら三人称。yaw はカメラの向き。
    * alpha は、前の tick から今の tick までのどこを描くか(0〜1)
    */
   draw(
@@ -20,6 +20,8 @@ export type Scene = {
   addEvents(events: readonly GameEvent[]): void;
   /** 新しい試合の前に、残っている演出を消す */
   reset(): void;
+  /** 司令席で、この扉の監視カメラをしばらく映す */
+  watchDoor(tile: number): void;
   /** 司令席の画面で押した場所の、マップの位置。マップの外なら null */
   mapPointAt(world: World, clientX: number, clientY: number): Point | null;
 };
@@ -42,6 +44,7 @@ export function createScene(app: Application): Scene {
     },
     reset() {
       effects.clear();
+      views.commander.reset();
     },
     draw(world, viewerId, yaw, alpha, elapsedSeconds) {
       const viewer = world.players.find((p) => p.id === viewerId);
@@ -52,7 +55,17 @@ export function createScene(app: Application): Scene {
         layer.visible = name === shown;
       }
       const list = effects.advance(elapsedSeconds);
-      views[shown].draw({ world, viewer, yaw, alpha, effects: list });
+      views[shown].draw({
+        world,
+        viewer,
+        yaw,
+        alpha,
+        effects: list,
+        elapsedSeconds,
+      });
+    },
+    watchDoor(tile) {
+      views.commander.watch(tile);
     },
     mapPointAt(world, clientX, clientY) {
       const rect = app.canvas.getBoundingClientRect();

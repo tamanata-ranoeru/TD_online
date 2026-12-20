@@ -1,4 +1,5 @@
 import { defaultConfig, type SimConfig } from "./config";
+import { updateDoors } from "./doors";
 import { scheduleEnemies, updateEnemies } from "./enemies";
 import { createMap, type GameMap } from "./map";
 import { placeMoney } from "./money";
@@ -20,6 +21,8 @@ export type WorldOptions = {
   /** この画面で操作するプレイヤーの番号 */
   localIds: number[];
   config?: SimConfig;
+  /** 司令になる人。なければ、全員が外に出る */
+  commanderId?: number;
 };
 
 export const NO_INPUT: PlayerInput = { moveX: 0, moveY: 0 };
@@ -38,13 +41,15 @@ export function createWorld(
   const world: World = {
     config,
     map,
+    commanderId: options.commanderId ?? null,
+    doors: map.doorways.map((way) => ({ ...way, state: { kind: "open" } })),
     role: options.role,
     localIds: options.localIds,
     rng,
     tick: 0,
     phase: { kind: "night", ticksLeft: config.night.durationTicks },
     players: Array.from({ length: playerCount }, (_, id) =>
-      createPlayer(config, map, id, playerCount),
+      createPlayer(config, map, id, playerCount, options.commanderId === id),
     ),
     remotePositions: new Map(),
     money: [],
@@ -54,7 +59,6 @@ export function createWorld(
     shellCooldown: 0,
     marks: [],
     nextId: 1,
-    nextDeathOrder: 0,
     events: [],
   };
   placeMoney(world);
@@ -68,6 +72,7 @@ function createPlayer(
   map: GameMap,
   id: number,
   playerCount: number,
+  isCommander: boolean,
 ): Player {
   const spacing = config.player.radius * START_SPACING;
   const x = map.nest.x + (id - (playerCount - 1) / 2) * spacing;
@@ -82,7 +87,7 @@ function createPlayer(
     facingY: -1,
     headingX: 0,
     headingY: -1,
-    status: { kind: "outside" },
+    status: { kind: isCommander ? "seated" : "outside" },
     carried: 0,
     banked: 0,
   };
@@ -119,6 +124,7 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   respawnPlayers(world);
   pickMoney(world);
   bankMoney(world);
+  updateDoors(world);
   updateEnemies(world);
   updateSeat(world);
   world.phase.ticksLeft -= 1;

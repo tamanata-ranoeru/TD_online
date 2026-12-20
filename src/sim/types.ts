@@ -8,11 +8,11 @@ export type Circle = Point & { radius: number };
 /** 動くもの。描画の補間のため、前の tick の位置も持つ */
 export type Body = Point & { prevX: number; prevY: number };
 
-/** outside: 外(巣穴の中を歩いているときも含む)、seated: 司令席、dead: 復活待ち */
+/** outside: 外(巣穴の中を歩いているときも含む)、seated: 司令席(夜の間ずっと)、dead: 復活待ち */
 export type PlayerStatus =
   | { kind: "outside" }
   | { kind: "seated" }
-  | { kind: "dead"; ticksLeft: number; order: number };
+  | { kind: "dead"; ticksLeft: number };
 
 export type Player = Body & {
   id: number;
@@ -48,6 +48,22 @@ export type FakeMoney = Body & { kind: "fakeMoney"; id: number };
 
 export type Enemy = Collector | FakeMoney;
 
+/** 扉を置ける通路のマス */
+export type Doorway = Point & {
+  tile: number;
+  /** 通路が東西に通っているか(違えば南北) */
+  isEastWest: boolean;
+};
+
+export type DoorState =
+  | { kind: "open" }
+  /** strength は、あとどれだけ叩かれると破られるか */
+  | { kind: "closed"; ticksLeft: number; strength: number; isHit: boolean }
+  /** 破られて、しばらく閉められない */
+  | { kind: "broken"; ticksLeft: number };
+
+export type Door = Doorway & { state: DoorState };
+
 /** 夜のあいだに、これから現れる敵 */
 export type Arrival = { kind: Enemy["kind"]; ticksLeft: number };
 
@@ -76,7 +92,8 @@ export type GameEvent =
       x: number;
       y: number;
     }
-  | { kind: "respawned"; playerId: number; ejectedId: number | null }
+  | { kind: "respawned"; playerId: number }
+  | { kind: "doorBroken"; x: number; y: number }
   | { kind: "exploded"; x: number; y: number }
   | { kind: "repelled"; enemy: Enemy["kind"]; x: number; y: number }
   | { kind: "forfeited"; playerId: number; value: number };
@@ -95,6 +112,9 @@ export type World = {
   config: SimConfig;
   role: Role;
   map: GameMap;
+  /** この夜の司令。1 人で遊ぶときはいない */
+  commanderId: number | null;
+  doors: Door[];
   /** この画面で操作するプレイヤーの番号 */
   localIds: number[];
   rng: Rng;
@@ -111,7 +131,6 @@ export type World = {
   shellCooldown: number;
   marks: Mark[];
   nextId: number;
-  nextDeathOrder: number;
   events: GameEvent[];
 };
 
@@ -128,7 +147,7 @@ export type PlayerInput = {
 
 /** 押したときに 1 回だけ起きる操作 */
 export type PlayerCommand =
-  | { kind: "sit" }
-  | { kind: "leave" }
+  /** 扉を開け閉めする */
+  | { kind: "door"; tile: number }
   | { kind: "fire"; x: number; y: number }
   | { kind: "mark"; x: number; y: number };

@@ -1,4 +1,5 @@
 export { BOT } from "./bot";
+export { CCTV, COMMANDER, DOOR } from "./door";
 export { COLLECTOR, FAKE_MONEY } from "./enemies";
 export {
   SCREEN_HEIGHT,

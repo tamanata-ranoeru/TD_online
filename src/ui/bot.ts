@@ -2,14 +2,18 @@ import { BOT } from "../data";
 import {
   NO_INPUT,
   canSee,
+  canSeeFromSeat,
   createRng,
   directionTo,
   distance,
+  isDoorwayClear,
   isInNest,
   openNeighbors,
   pathDirection,
   tileAt,
   tileCenter,
+  tilesAhead,
+  type Door,
   type Player,
   type PlayerCommand,
   type PlayerInput,
@@ -28,7 +32,7 @@ const DETOUR = 1.6;
 
 /**
  * 自動で動くマーモット。お金を集めて、欲張り加減に応じて持ち帰る。賢くはしない。
- * 人と同じ視界の中のお金だけを拾う。ニセ金袋は見分けられない。司令席で復活しても、すぐ席を離れて集めに行く
+ * 人と同じ視界の中のお金だけを拾う。ニセ金袋は見分けられない。閉まった扉は、目の前に来るまで気づかない
  */
 export function createBot(myId: number, seed: number): Bot {
   const rng = createRng(seed);
@@ -36,6 +40,17 @@ export function createBot(myId: number, seed: number): Bot {
   let greed = newGreed();
   /** 行き先。id があればお金、なければ探しに行く場所 */
   let goal: (Point & { id: number | null; untilTick: number }) | null = null;
+
+  /** 目の前で見た、閉まった扉。開くまでは回り道する */
+  let knownDoors = new Set<number>();
+  const noticeDoors = (world: World, me: Player): void => {
+    const closed = world.doors.filter((d) => d.state.kind === "closed");
+    const isKnown = (d: Door): boolean =>
+      knownDoors.has(d.tile) || distance(d, me) < world.map.tileSize;
+    knownDoors = new Set(closed.filter(isKnown).map((d) => d.tile));
+  };
+  const pathTo = (world: World, me: Player, to: Point): Point =>
+    pathDirection(world.map, me, to, knownDoors);
 
   /** 見えているお金へ向かう。なければ、マップのどこかへ探しに行く */
   const chooseGoal = (world: World, me: Player): Point => {
@@ -76,7 +91,7 @@ export function createBot(myId: number, seed: number): Bot {
       (e) => e.kind === "collector" && canSee(world, me, e),
     );
     if (collector === undefined) return null;
-    const home = pathDirection(world.map, me, world.map.nest);
+    const home = pathTo(world, me, world.map.nest);
     const toward = directionTo(me, collector);
     if (home.x * toward.x + home.y * toward.y < 0.3) return home;
     // 帰り道がふさがれている。取り立て屋からいちばん遠い隣の通路へ
@@ -90,6 +105,7 @@ export function createBot(myId: number, seed: number): Bot {
     sample(world) {
       const me = world.players.find((p) => p.id === myId);
       if (me?.status.kind !== "outside") return NO_INPUT;
+      noticeDoors(world, me);
       const { nest } = world.map;
       if (isInNest(world, me) && me.carried === 0) greed = newGreed();
 
@@ -103,14 +119,30 @@ export function createBot(myId: number, seed: number): Bot {
       const target = shouldReturn ? nest : wanted;
       if (target === nest && isInNest(world, me)) return NO_INPUT;
 
-      const to =
-        fleeDirection(world, me) ?? pathDirection(world.map, me, target);
+      const to = fleeDirection(world, me) ?? pathTo(world, me, target);
       return { moveX: to.x, moveY: to.y };
     },
 
+    /** 司令のとき。取り立て屋と、追われている仲間の間の扉を閉める */
     command(world) {
       const me = world.players.find((p) => p.id === myId);
-      return me?.status.kind === "seated" ? { kind: "leave" } : null;
+      if (me?.status.kind !== "seated") return null;
+      // 気づくのが少し遅れる。いつも助かると、怖くない
+      if (rng.next() > BOT.doorReactionRate) return null;
+      for (const enemy of world.enemies) {
+        if (enemy.kind !== "collector") continue;
+        const prey = world.players.find((p) => p.id === enemy.targetId);
+        if (prey === undefined || !canSeeFromSeat(world, enemy)) continue;
+        const between = tilesAhead(world.map, enemy, prey, BOT.doorLookAhead);
+        const door = world.doors.find(
+          (d) =>
+            d.state.kind === "open" &&
+            between.includes(d.tile) &&
+            isDoorwayClear(world, d),
+        );
+        if (door !== undefined) return { kind: "door", tile: door.tile };
+      }
+      return null;
     },
   };
 }

@@ -6,6 +6,7 @@ import { createWorld, step } from "./world";
 export function quietWorld(
   playerCount = 2,
   adjust: (config: SimConfig) => void = () => undefined,
+  commanderId?: number,
 ): World {
   const config = defaultConfig();
   // 1000×1000 の広場。巣穴は真ん中の (500, 500)
@@ -33,7 +34,12 @@ export function quietWorld(
   };
   adjust(config);
   const localIds = Array.from({ length: playerCount }, (_, id) => id);
-  return createWorld(1, playerCount, { role: "solo", localIds, config });
+  return createWorld(1, playerCount, {
+    role: "solo",
+    localIds,
+    config,
+    commanderId,
+  });
 }
 
 export function playerOf(world: World, id: number): Player {
@@ -76,6 +82,3 @@ export function addFakeMoney(world: World, x: number, y: number): void {
 export function run(world: World, ticks: number): void {
   for (let i = 0; i < ticks; i++) step(world, []);
 }
-
-export const seatedIds = (world: World): number[] =>
-  world.players.filter((p) => p.status.kind === "seated").map((p) => p.id);

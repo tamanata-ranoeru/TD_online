@@ -12,6 +12,7 @@ function walledWorld(): World {
       litRange: 400,
       halfAngle: Math.PI / 4,
       nearRadius: 20,
+      seatRadius: 60,
     };
     config.map.layout = Array.from(
       { length: 20 },
@@ -55,13 +56,16 @@ describe("外の人の視界", () => {
 });
 
 describe("司令席の視界", () => {
-  it("明かりの下と、外の人が見ている所だけが見える", () => {
+  it("明かりの下と、外の人の周りと、外の人が見ている所だけが見える", () => {
     const world = walledWorld();
     lamp(world, 700, 700);
     expect(canSeeFromSeat(world, { x: 700, y: 720 })).toBe(true);
     expect(canSeeFromSeat(world, { x: 250, y: 200 })).toBe(true);
     expect(canSeeFromSeat(world, { x: 100, y: 800 })).toBe(false);
-    playerOf(world, 0).status = { kind: "dead", ticksLeft: 5, order: 0 };
+    // 仲間の背中側は、近くだけ見える
+    expect(canSeeFromSeat(world, { x: 150, y: 200 })).toBe(true);
+    expect(canSeeFromSeat(world, { x: 130, y: 200 })).toBe(false);
+    playerOf(world, 0).status = { kind: "dead", ticksLeft: 5 };
     expect(canSeeFromSeat(world, { x: 250, y: 200 })).toBe(false);
   });
 });

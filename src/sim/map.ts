@@ -1,6 +1,6 @@
 import type { SimConfig } from "./config";
 import type { Rng } from "./rng";
-import type { Circle, Point } from "./types";
+import type { Circle, Doorway, Point } from "./types";
 
 export type GameMap = {
   tileSize: number;
@@ -13,6 +13,9 @@ export type GameMap = {
   nest: Circle;
   /** 明かり。巣穴の明かりも含む */
   lamps: readonly Circle[];
+  doorways: readonly Doorway[];
+  /** 今閉まっている扉のマス。壁と同じように、体も視線も通さない */
+  closedTiles: Set<number>;
   /** マスごとの巣穴からの道のり(0〜1)。行けないマスは -1 */
   depths: readonly number[];
 };
@@ -33,9 +36,10 @@ const isWallTile = (grid: Grid, col: number, row: number): boolean =>
   row >= grid.rows ||
   grid.walls[row * grid.cols + col] === true;
 
-/** マップの外も壁とみなす */
+/** マップの外と、閉まっている扉も壁とみなす */
 export const isWallAt = (map: GameMap, x: number, y: number): boolean =>
-  isWallTile(map, Math.floor(x / map.tileSize), Math.floor(y / map.tileSize));
+  isWallTile(map, Math.floor(x / map.tileSize), Math.floor(y / map.tileSize)) ||
+  map.closedTiles.has(tileAt(map, { x, y }));
 
 export const tileAt = (map: GameMap, at: Point): number =>
   Math.floor(at.y / map.tileSize) * map.cols + Math.floor(at.x / map.tileSize);
@@ -48,7 +52,7 @@ export const tileCenter = (
   y: (Math.floor(tile / map.cols) + 0.5) * map.tileSize,
 });
 
-/** 隣の通れるマス */
+/** 隣の通れるマス。扉は、閉まっていても通れるとみなす */
 export function openNeighbors(grid: Grid, tile: number): number[] {
   const col = tile % grid.cols;
   const row = Math.floor(tile / grid.cols);
@@ -93,15 +97,15 @@ export function createMap(config: SimConfig, rng: Rng): GameMap {
   const center = Math.floor(rows / 2) * cols + Math.floor(cols / 2);
   const steps = countSteps(grid, center);
   const deepest = Math.max(...steps, 1);
+  const lamps = placeLamps(config.lamp, grid, nest, rng);
   return {
     ...grid,
     width,
     height,
     nest,
-    lamps: [
-      { x: nest.x, y: nest.y, radius: config.lamp.nestRadius },
-      ...placeLamps(config.lamp, grid, nest, rng),
-    ],
+    lamps: [{ x: nest.x, y: nest.y, radius: config.lamp.nestRadius }, ...lamps],
+    doorways: placeDoors(config.door, grid, nest, lamps, rng),
+    closedTiles: new Set(),
     depths: steps.map((count) => (count < 0 ? -1 : count / deepest)),
   };
 }
@@ -171,4 +175,35 @@ function placeLamps(
     if (isFar) lamps.push({ ...spot, radius: lamp.radius });
   }
   return lamps;
+}
+
+/** 両側が壁の、まっすぐな通路に、間隔を空けて扉を置く */
+function placeDoors(
+  door: SimConfig["door"],
+  grid: Grid & { tileSize: number },
+  nest: Circle,
+  lamps: readonly Point[],
+  rng: Rng,
+): Doorway[] {
+  const doorways: Doorway[] = [];
+  const corridors = grid.walls.flatMap((isWall, tile) => {
+    if (isWall) return [];
+    const [a, b, ...rest] = openNeighbors(grid, tile);
+    if (a === undefined || b === undefined || rest.length > 0) return [];
+    const isStraight = a + b === tile * 2;
+    return isStraight ? [{ tile, isEastWest: Math.abs(a - b) === 2 }] : [];
+  });
+  while (doorways.length < door.count && corridors.length > 0) {
+    const [found] = corridors.splice(rng.nextInt(0, corridors.length), 1);
+    if (found === undefined) break;
+    const spot = tileCenter(grid, found.tile);
+    const far = (other: Point): number =>
+      Math.hypot(other.x - spot.x, other.y - spot.y);
+    const isFree =
+      far(nest) > nest.radius + grid.tileSize &&
+      lamps.every((lamp) => far(lamp) > 1) &&
+      doorways.every((other) => far(other) >= door.spacing);
+    if (isFree) doorways.push({ ...found, ...spot });
+  }
+  return doorways;
 }

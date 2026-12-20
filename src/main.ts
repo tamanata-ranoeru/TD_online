@@ -16,6 +16,7 @@ import {
 import { createRenderer, createScene } from "./render";
 import {
   createWorld,
+  doorNear,
   findPlayer,
   heartbeatLevel,
   runCommand,
@@ -79,6 +80,8 @@ let lookingId: number | null = null;
 let lobby: LobbyInfo | null = null;
 let bots = new Map<number, Bot>();
 let pending = 0;
+/** 前に 1 人で試したときの役。もう一度遊ぶときに使う */
+let soloAsCommander = false;
 
 const session = (): HostSession | ClientSession | null =>
   mode.kind === "solo" ? null : mode.session;
@@ -102,13 +105,19 @@ const updateMembers = (members: Member[]): void => {
   if (lobby !== null) lobby = { ...lobby, members };
 };
 
-const startSolo = (): void => {
+/** 1 人で試す。司令にならないときは、自動の 1 匹が司令をする */
+const startSolo = (isCommander: boolean): void => {
+  soloAsCommander = isCommander;
   mode = { kind: "solo" };
   lobby = null;
   // 乱数のシードは試合ごとに変える(sim の中では Date.now を使わない)
   const localIds = Array.from({ length: SOLO_PLAYERS }, (_, id) => id);
   beginMatch(
-    createWorld(Date.now() >>> 0, SOLO_PLAYERS, { role: "solo", localIds }),
+    createWorld(Date.now() >>> 0, SOLO_PLAYERS, {
+      role: "solo",
+      localIds,
+      commanderId: isCommander ? 0 : SOLO_PLAYERS - 1,
+    }),
     0,
   );
 };
@@ -189,6 +198,9 @@ const startJoin = (rawCode: string, name: string): void => {
 
 const hud = createHud(uiRoot, {
   onSolo: startSolo,
+  onReplay: () => {
+    startSolo(soloAsCommander);
+  },
   onHost: startHost,
   onJoin: startJoin,
   onStartMatch: () => {
@@ -225,11 +237,6 @@ const onKey = (action: KeyAction): void => {
   if (action === "toggleSound") heartbeat.toggleSound();
   if (world === null || screen !== "playing") return;
   switch (action) {
-    case "seat": {
-      const isSeated = findPlayer(world, myId)?.status.kind === "seated";
-      command(myId, { kind: isSeated ? "leave" : "sit" });
-      break;
-    }
     case "switchPlayer": {
       const { localIds } = world;
       const next = (localIds.indexOf(myId) + 1) % localIds.length;
@@ -246,8 +253,14 @@ const input = createInput(window, {
     if (world === null) return;
     if (findPlayer(world, myId)?.status.kind !== "seated") return;
     const at = scene.mapPointAt(world, clientX, clientY);
-    if (at !== null)
+    if (at === null) return;
+    const door = doorNear(world, at);
+    if (door === undefined) {
       command(myId, { kind: isSecondary ? "mark" : "fire", ...at });
+      return;
+    }
+    scene.watchDoor(door.tile);
+    if (!isSecondary) command(myId, { kind: "door", tile: door.tile });
   },
 });
 

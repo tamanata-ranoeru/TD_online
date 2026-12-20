@@ -1,7 +1,9 @@
 export { defaultConfig, type SimConfig } from "./config";
-export { castRay, directionTo, distance } from "./geometry";
+export { doorNear, isDoorwayClear } from "./doors";
+export { castRay, directionTo, distance, hasLineOfSight } from "./geometry";
 export { worldHash } from "./hash";
 export {
+  earnedBy,
   findPlayer,
   isExposed,
   isInNest,
@@ -15,12 +17,13 @@ export {
   tileCenter,
   type GameMap,
 } from "./map";
-export { pathDirection } from "./path";
+export { pathDirection, tilesAhead } from "./path";
 export { createRng, type Rng } from "./rng";
 export { runCommand } from "./seat";
 export type {
   Circle,
   DeathCause,
+  Door,
   Enemy,
   Body,
   GameEvent,

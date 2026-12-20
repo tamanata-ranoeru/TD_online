@@ -1,67 +1,45 @@
 import { describe, expect, it } from "vitest";
-import { isInNest } from "./players";
+import { earnedBy, isInNest } from "./players";
 import { runCommand } from "./seat";
-import {
-  addCollector,
-  place,
-  playerOf,
-  quietWorld,
-  run,
-  seatedIds,
-} from "./test-helpers";
+import { addCollector, place, playerOf, quietWorld, run } from "./test-helpers";
+import type { World } from "./types";
 
 const fire = { kind: "fire", x: 200, y: 200 } as const;
+/** 0 番が司令 */
+const commanded = (): World => quietWorld(2, undefined, 0);
 
-describe("司令席", () => {
-  it("巣穴の中にいて、席が空いているときだけ座れる", () => {
-    const world = quietWorld();
-    place(world, 0, 100, 100);
-    expect(runCommand(world, 0, { kind: "sit" })).toBe(false);
-    expect(runCommand(world, 1, { kind: "sit" })).toBe(true);
-    place(world, 0, 500, 500);
-    expect(runCommand(world, 0, { kind: "sit" })).toBe(false);
-    expect(seatedIds(world)).toEqual([1]);
-    expect(runCommand(world, 1, { kind: "leave" })).toBe(true);
-    expect(runCommand(world, 0, { kind: "sit" })).toBe(true);
+describe("司令", () => {
+  it("夜の間ずっと席にいて、動けず、敵にも当たらない", () => {
+    const world = commanded();
+    addCollector(world, 500, 440);
+    run(world, 50);
+    expect(playerOf(world, 0).status.kind).toBe("seated");
   });
 
-  it("復活を待つ間は、座っている人はそのまま砲撃できる", () => {
-    const world = quietWorld();
-    runCommand(world, 1, { kind: "sit" });
-    place(world, 0, 100, 100);
+  it("仲間が持ち帰った額の 2 割が稼ぎになり、仲間の分は減らない", () => {
+    const world = commanded();
+    playerOf(world, 1).banked = 105;
+    expect(earnedBy(world, playerOf(world, 0))).toBe(21);
+    expect(earnedBy(world, playerOf(world, 1))).toBe(105);
+  });
+
+  it("死んだ人は、待ち時間の後に巣穴で復活し、席は動かない", () => {
+    const world = commanded();
+    const player = place(world, 1, 100, 100);
     addCollector(world, 100, 100);
     run(world, 10);
-    expect(playerOf(world, 0).status.kind).toBe("dead");
-    expect(seatedIds(world)).toEqual([1]);
-    expect(runCommand(world, 1, fire)).toBe(true);
-  });
-
-  it("待ち時間が終わると、死んだ人が席に座り、座っていた人は巣穴の外へ出る", () => {
-    const world = quietWorld();
-    runCommand(world, 1, { kind: "sit" });
-    place(world, 0, 100, 100);
-    addCollector(world, 100, 100);
-    run(world, 11);
-    expect(seatedIds(world)).toEqual([0]);
-    expect(playerOf(world, 1).status.kind).toBe("outside");
-    expect(isInNest(world, playerOf(world, 1))).toBe(false);
-  });
-
-  it("同時に死んだら死んだ順に復活し、後の人が席に残る", () => {
-    const world = quietWorld(3);
-    for (const id of [0, 1]) place(world, id, 100, 100);
-    addCollector(world, 100, 100);
-    run(world, 11);
-    expect(seatedIds(world)).toEqual([1]);
-    expect(playerOf(world, 0).status.kind).toBe("outside");
+    expect(player.status.kind).toBe("dead");
+    run(world, 1);
+    expect(player.status.kind).toBe("outside");
+    expect(isInNest(world, player)).toBe(true);
+    expect(playerOf(world, 0).status.kind).toBe("seated");
   });
 });
 
 describe("砲撃", () => {
   it("席にいない人は撃てない。撃った後はしばらく撃てない", () => {
-    const world = quietWorld();
-    expect(runCommand(world, 0, fire)).toBe(false);
-    runCommand(world, 0, { kind: "sit" });
+    const world = commanded();
+    expect(runCommand(world, 1, fire)).toBe(false);
     expect(runCommand(world, 0, fire)).toBe(true);
     run(world, 19);
     expect(runCommand(world, 0, fire)).toBe(false);
@@ -70,14 +48,12 @@ describe("砲撃", () => {
   });
 
   it("巣穴の中には撃てない", () => {
-    const world = quietWorld();
-    runCommand(world, 0, { kind: "sit" });
+    const world = commanded();
     expect(runCommand(world, 0, { kind: "fire", x: 500, y: 500 })).toBe(false);
   });
 
   it("決まった時間の後に着弾し、味方は死に、敵は追い払われて後で戻る", () => {
-    const world = quietWorld();
-    runCommand(world, 0, { kind: "sit" });
+    const world = commanded();
     place(world, 1, 200, 220);
     const enemy = addCollector(world, 180, 180);
     enemy.restLeft = 100;
@@ -98,8 +74,7 @@ describe("砲撃", () => {
   });
 
   it("巣穴の中にいる人には、近くに着弾しても当たらない", () => {
-    const world = quietWorld();
-    runCommand(world, 0, { kind: "sit" });
+    const world = commanded();
     place(world, 1, 525, 500);
     runCommand(world, 0, { kind: "fire", x: 535, y: 500 });
     run(world, 5);

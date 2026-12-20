@@ -18,5 +18,6 @@ export function worldHash(world: World): number {
   for (const m of world.money) [m.id, m.x, m.y, m.value].forEach(mix);
   for (const e of world.enemies) [e.id, e.x, e.y].forEach(mix);
   for (const s of world.shells) [s.id, s.x, s.y, s.ticksLeft].forEach(mix);
+  for (const tile of world.map.closedTiles) mix(tile);
   return hash >>> 0;
 }

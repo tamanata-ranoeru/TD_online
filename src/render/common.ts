@@ -18,6 +18,8 @@ export const COLORS = {
   ground: 0x0b0f18,
   speckle: 0x5a6c8c,
   wall: 0x55617a,
+  door: 0x9c5234,
+  doorSeam: 0x6e3622,
   nest: 0x8a5a2b,
   light: 0xffc37a,
   money: 0xffe14d,
@@ -40,6 +42,8 @@ export type Frame = {
   /** 前の tick から今の tick までのどこを描くか(0〜1) */
   alpha: number;
   effects: readonly Effect[];
+  /** 前のフレームからの秒数。止まっている間は 0 */
+  elapsedSeconds: number;
 };
 
 export const lerp = (from: number, to: number, t: number): number =>

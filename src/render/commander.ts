@@ -16,20 +16,32 @@ import {
   type Frame,
 } from "./common";
 import { EFFECT_SECONDS } from "./effects";
+import { createMonitor } from "./monitor";
 
-const RADAR = { back: 0x0a2415, wall: 0x03100a, seen: 0x3ddc84 };
+const RADAR = {
+  back: 0x0a2415,
+  wall: 0x03100a,
+  seen: 0x3ddc84,
+  open: 0x4fb8d8,
+  closed: 0xff9a3c,
+  broken: 0x3a4a44,
+};
 /** 見えている範囲の形を作る、光の筋の間隔(ラジアン) */
 const RAY_STEP = 0.07;
 
+/** 画面の左に地図、右に監視カメラを置く */
+const MAP_BOX = { x: 2, y: 62, width: 276, height: 154 };
+const MONITOR_AT = { x: 282, y: 65 };
+
 const mapScale = (world: World): number =>
-  Math.min(SCREEN_WIDTH / world.map.width, SCREEN_HEIGHT / world.map.height);
+  Math.min(MAP_BOX.width / world.map.width, MAP_BOX.height / world.map.height);
 
 /** 基準の解像度での位置を、マップの位置に直す。マップの外なら null */
 export function commanderPointAt(world: World, at: Point): Point | null {
   const scale = mapScale(world);
   const { width, height } = world.map;
-  const x = (at.x - (SCREEN_WIDTH - width * scale) / 2) / scale;
-  const y = (at.y - (SCREEN_HEIGHT - height * scale) / 2) / scale;
+  const x = (at.x - MAP_BOX.x) / scale;
+  const y = (at.y - MAP_BOX.y) / scale;
   return x < 0 || y < 0 || x > width || y > height ? null : { x, y };
 }
 
@@ -53,28 +65,39 @@ function seenShape(
 }
 
 /**
- * 司令席。古いレーダーのような緑の画面で、壁と仲間はいつも見える。
- * お金と敵は、明かりの下と、外の仲間が見ている所だけ見える。ニセ金袋の正体もわかる
+ * 司令席。古いレーダーのような緑の画面で、壁・扉・仲間はいつも見える。
+ * お金と敵は、明かりの下と、仲間の周りと、仲間が見ている所だけ見える。ニセ金袋の正体もわかる
  */
 export function createCommanderView() {
   const layer = new Container();
   const g = new Graphics();
-  layer.addChild(g);
+  const monitor = createMonitor();
+  monitor.layer.position.copyFrom(MONITOR_AT);
+  layer.addChild(g, monitor.layer);
 
   return {
     layer,
-    draw({ world, alpha, effects }: Frame): void {
+    /** この扉の監視カメラをしばらく映す */
+    watch: (tile: number): void => {
+      monitor.watch(tile);
+    },
+    reset: (): void => {
+      monitor.reset();
+    },
+    draw(frame: Frame): void {
+      const { world, alpha, effects } = frame;
+      const watched = monitor.draw(frame);
       const { map } = world;
       const { shell, vision } = world.config;
       const scale = mapScale(world);
-      const left = (SCREEN_WIDTH - map.width * scale) / 2;
-      const top = (SCREEN_HEIGHT - map.height * scale) / 2;
+      const { x: left, y: top } = MAP_BOX;
       const at = (p: Point): Point => ({
         x: left + p.x * scale,
         y: top + p.y * scale,
       });
 
-      g.clear().rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT).fill(RADAR.back);
+      g.clear().rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT).fill(RADAR.wall);
+      g.rect(left, top, map.width * scale, map.height * scale).fill(RADAR.back);
       for (const lamp of map.lamps) {
         const lit = seenShape(world, lamp, 0, Math.PI, lamp.radius);
         g.poly(lit.map(at)).fill({ color: COLORS.light, alpha: 0.22 });
@@ -82,6 +105,9 @@ export function createCommanderView() {
       for (const player of world.players) {
         if (player.status.kind !== "outside") continue;
         const eye = bodyAt(player, alpha);
+        const near = at(eye);
+        g.circle(near.x, near.y, vision.seatRadius * scale);
+        g.fill({ color: RADAR.seen, alpha: 0.13 });
         const facing = Math.atan2(player.facingY, player.facingX);
         const { halfAngle, range } = vision;
         const seen = seenShape(world, eye, facing, halfAngle, range);
@@ -93,6 +119,34 @@ export function createCommanderView() {
         const p = at(tileCenter(map, tile));
         g.rect(p.x - size / 2, p.y - size / 2, size, size).fill(RADAR.wall);
       });
+      // 仲間の周りの円が、地図の外へはみ出した分を隠す
+      const bottom = top + map.height * scale;
+      const rightEdge = left + map.width * scale;
+      g.rect(0, 0, SCREEN_WIDTH, top)
+        .rect(0, bottom, SCREEN_WIDTH, SCREEN_HEIGHT - bottom)
+        .rect(0, 0, left, SCREEN_HEIGHT)
+        .rect(rightEdge, 0, SCREEN_WIDTH - rightEdge, SCREEN_HEIGHT)
+        .fill(RADAR.wall);
+      for (const door of world.doors) {
+        const p = at(door);
+        // 通路をふさぐ向きの棒。閉まっているときは太い
+        const thick = door.state.kind === "closed" ? size * 0.7 : size * 0.25;
+        const [w, h] = door.isEastWest ? [thick, size] : [size, thick];
+        const isHit = door.state.kind === "closed" && door.state.isHit;
+        const color =
+          door.state.kind === "broken"
+            ? RADAR.broken
+            : door.state.kind === "open"
+              ? RADAR.open
+              : isHit && world.tick % 4 < 2
+                ? 0xffffff
+                : RADAR.closed;
+        g.rect(p.x - w / 2, p.y - h / 2, w, h).fill(color);
+        if (door.tile === watched?.tile) {
+          g.rect(p.x - size / 2 - 1, p.y - size / 2 - 1, size + 2, size + 2);
+          g.stroke({ color: 0xffffff, width: 1 });
+        }
+      }
       const nest = at(map.nest);
       g.circle(nest.x, nest.y, map.nest.radius * scale)
         .fill({ color: RADAR.seen, alpha: 0.25 })

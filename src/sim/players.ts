@@ -1,4 +1,4 @@
-import { directionTo, distance, isTouching, moveBody } from "./geometry";
+import { isTouching, moveBody } from "./geometry";
 import { dropMoney } from "./money";
 import type { DeathCause, Player, PlayerInput, Point, World } from "./types";
 
@@ -82,7 +82,13 @@ export function bankMoney(world: World): void {
 export const totalBanked = (world: World): number =>
   world.players.reduce((sum, player) => sum + player.banked, 0);
 
-/** お金をその場に落とし、復活待ちにする。司令席は動かさない */
+/** この夜の個人の稼ぎ。司令には、仲間が持ち帰った額の一部が入る(目標額には数えない) */
+export const earnedBy = (world: World, player: Player): number =>
+  player.id === world.commanderId
+    ? Math.floor(totalBanked(world) * world.config.commander.cut)
+    : player.banked;
+
+/** お金をその場に落とし、復活待ちにする */
 export function killPlayer(
   world: World,
   player: Player,
@@ -94,7 +100,6 @@ export function killPlayer(
   player.status = {
     kind: "dead",
     ticksLeft: world.config.player.respawnTicks,
-    order: world.nextDeathOrder++,
   };
   const { x, y } = player;
   world.events.push({
@@ -107,60 +112,16 @@ export function killPlayer(
   });
 }
 
-/** 待ち時間が終わった人を、死んだ順に司令席で復活させる。座っていた人は放り出す */
+/** 待ち時間が終わった人を、巣穴で復活させる */
 export function respawnPlayers(world: World): void {
-  const ready: { player: Player; order: number }[] = [];
   for (const player of world.players) {
     if (player.status.kind !== "dead") continue;
     player.status.ticksLeft -= 1;
-    if (player.status.ticksLeft <= 0) {
-      ready.push({ player, order: player.status.order });
-    }
-  }
-  ready.sort((a, b) => a.order - b.order);
-  for (const { player } of ready) {
-    const seated = world.players.find((p) => p.status.kind === "seated");
-    if (seated !== undefined) ejectFromSeat(world, seated);
-    player.status = { kind: "seated" };
+    if (player.status.ticksLeft > 0) continue;
+    player.status = { kind: "outside" };
     teleport(player, world.map.nest);
-    world.events.push({
-      kind: "respawned",
-      playerId: player.id,
-      ejectedId: seated?.id ?? null,
-    });
+    world.events.push({ kind: "respawned", playerId: player.id });
   }
-}
-
-/** 巣穴の外へ放り出す方向の数 */
-const EJECT_DIRECTIONS = 8;
-
-/** 巣穴の外の、敵からいちばん遠い側へ出す。出た瞬間に死ぬと理不尽なため */
-function ejectFromSeat(world: World, player: Player): void {
-  const { nest } = world.map;
-  const reach = nest.radius + world.config.player.radius * 2;
-  const first = world.rng.nextInt(0, EJECT_DIRECTIONS);
-  let best: Point = { x: nest.x + reach, y: nest.y };
-  let bestSafety = -1;
-  for (let i = 0; i < EJECT_DIRECTIONS; i++) {
-    const angle = ((first + i) / EJECT_DIRECTIONS) * Math.PI * 2;
-    const spot = {
-      x: nest.x + Math.cos(angle) * reach,
-      y: nest.y + Math.sin(angle) * reach,
-    };
-    const safety = Math.min(
-      ...world.enemies.map((enemy) => distance(enemy, spot)),
-      Infinity,
-    );
-    if (safety > bestSafety) {
-      best = spot;
-      bestSafety = safety;
-    }
-  }
-  player.status = { kind: "outside" };
-  teleport(player, best);
-  const out = directionTo(nest, best);
-  player.facingX = player.headingX = out.x;
-  player.facingY = player.headingY = out.y;
 }
 
 /** 瞬間移動。途中を補間して描かないよう、前の位置もそろえる */

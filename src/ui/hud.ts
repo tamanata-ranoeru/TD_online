@@ -27,7 +27,10 @@ export type HudState = {
 };
 
 export type HudActions = {
-  onSolo(): void;
+  /** 1 人で試す。司令か、集める人か */
+  onSolo(isCommander: boolean): void;
+  /** 同じ役でもう一度 */
+  onReplay(): void;
   onHost(name: string): void;
   onJoin(code: string, name: string): void;
   /** ホストが部屋の中で「開始」を押した */
@@ -46,11 +49,12 @@ function roomFromUrl(): string {
 }
 
 const HOW_TO_PLAY = [
-  "夜明けまでに、3 匹で目標額を巣穴へ持ち帰ろう。奥ほど高い。死ぬと全部落とす",
-  "前へ: W ・ 向きを変える: A と D ・ 後ずさり: S ・ 押している間だけ後ろを見る: Q",
-  "心音が速いほど、取り立て屋が近い。どちらから来るかは、見回すか司令に聞こう",
-  "うっすら光る柱の方向に巣穴がある。道は自分で探すか、司令に聞こう",
-  "司令席: 巣穴の中で E ・ 砲撃: クリック ・ 印: 右クリック ・ 操作する 1 匹を替える: Tab ・ 音を消す: M",
+  "夜明けまでに、みんなで目標額を巣穴へ持ち帰ろう。奥ほど高い。死ぬと全部落とす",
+  "【集める人】 前後: W・S ・ 向きを変える: A・D ・ 横歩き: Shift+A・D ・ 後ろを見る: Q",
+  "心音が速いほど、取り立て屋が近い。うっすら光る柱の方向に巣穴がある",
+  "【司令】 扉をクリックして開け閉め。逃がすのも、閉め出すのも自由 ・ 砲撃: 他をクリック",
+  "仲間が持ち帰った額の 2 割が、司令の稼ぎにもなる(仲間の分は減らない)",
+  "操作する 1 匹を替える: Tab ・ 音を消す: M",
 ];
 
 /** タイトル・部屋・試合中の表示・結果・一時停止・切断の画面(DOM) */
@@ -70,11 +74,11 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
     // 入力欄やボタンの上では、そちらの Enter を優先する
     if (event.target instanceof HTMLInputElement) return;
     if (event.target instanceof HTMLButtonElement) return;
-    if (current.screen === "title") actions.onSolo();
+    if (current.screen === "title") actions.onSolo(false);
     else if (current.screen === "lobby") {
       if (current.lobby?.isHost === true) actions.onStartMatch();
     } else if (current.screen === "playing" && isOver(current)) {
-      actions.onSolo();
+      actions.onReplay();
     }
   });
 
@@ -91,8 +95,11 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
     element("h1", "", box, "TD_online");
     for (const line of HOW_TO_PLAY) element("p", "", box, line);
     const row = element("div", "button-row", box);
-    button(row, "1 人で遊ぶ(Enter)", () => {
-      actions.onSolo();
+    button(row, "集める人で試す(Enter)", () => {
+      actions.onSolo(false);
+    });
+    button(row, "司令で試す", () => {
+      actions.onSolo(true);
     });
     const form = element("div", "lobby-form", box);
     const name = element("input", "", form);
@@ -176,7 +183,7 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
         showOverlay("result", (box) => {
           buildResult(box, world);
           button(box, "もう一度(Enter)", () => {
-            actions.onSolo();
+            actions.onReplay();
           });
         });
       } else {

@@ -23,14 +23,13 @@ export function describeEvent(event: GameEvent): string | null {
     }
     case "banked":
       return `${playerName(event.playerId)} が ${String(event.value)} 持ち帰った`;
-    case "respawned":
-      return event.ejectedId === null
-        ? null
-        : `${playerName(event.playerId)} が復活。${playerName(event.ejectedId)} は放り出された`;
+    case "doorBroken":
+      return "取り立て屋が扉を破った";
     case "repelled":
       return `${ENEMY_NAMES[event.enemy]}を追い払った`;
     case "forfeited":
       return `${playerName(event.playerId)} は帰れず ${String(event.value)} 没収`;
+    case "respawned":
     case "picked":
     case "exploded":
       return null;

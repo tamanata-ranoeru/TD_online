@@ -1,9 +1,10 @@
+import { toggleDoor } from "./doors";
 import { isTouching } from "./geometry";
 import { findPlayer, isExposed, isInNest, killPlayer } from "./players";
 import { repelEnemy } from "./enemies";
 import type { PlayerCommand, World } from "./types";
 
-/** 操作を受け付ける。ルールに合わなければ何もせず false を返す */
+/** 司令の操作を受け付ける。ルールに合わなければ何もせず false を返す */
 export function runCommand(
   world: World,
   playerId: number,
@@ -11,21 +12,12 @@ export function runCommand(
 ): boolean {
   const player = findPlayer(world, playerId);
   if (player === undefined || world.phase.kind !== "night") return false;
-  const isSeated = player.status.kind === "seated";
+  if (player.status.kind !== "seated") return false;
   switch (command.kind) {
-    case "sit": {
-      const isTaken = world.players.some((p) => p.status.kind === "seated");
-      if (isTaken || player.status.kind !== "outside") return false;
-      if (!isInNest(world, player)) return false;
-      player.status = { kind: "seated" };
-      return true;
-    }
-    case "leave":
-      if (!isSeated) return false;
-      player.status = { kind: "outside" };
-      return true;
+    case "door":
+      return toggleDoor(world, command.tile);
     case "fire":
-      if (!isSeated || world.shellCooldown > 0) return false;
+      if (world.shellCooldown > 0) return false;
       if (isInNest(world, command)) return false;
       world.shells.push({
         id: world.nextId++,
@@ -37,7 +29,6 @@ export function runCommand(
       world.shellCooldown = world.config.shell.cooldownTicks;
       return true;
     case "mark":
-      if (!isSeated) return false;
       world.marks.push({
         id: world.nextId++,
         x: command.x,
