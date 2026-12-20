@@ -7,7 +7,7 @@ import type { Link } from "./link";
  * 部屋のコードは PeerJS の ID の後ろの部分。ホストが ID を決め、参加者はそこへつなぐ
  */
 
-/** ICE に使うサーバー。MVP は Cloudflare の STUN だけ(TURN は後の版) */
+/** ICE に使うサーバー。試作は Cloudflare の STUN だけ(TURN は後の版) */
 const ICE_SERVERS = [{ urls: "stun:stun.cloudflare.com:3478" }];
 /** PeerJS の公開サーバーで、他のアプリの ID とぶつからないように付ける */
 const ID_PREFIX = "td-online-room-";

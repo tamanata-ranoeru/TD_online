@@ -13,15 +13,12 @@ import {
   type Link,
   type Member,
 } from "./net";
-import { createRenderer, createScene, createTextures } from "./render";
+import { createRenderer, createScene } from "./render";
 import {
   NO_INPUT,
   createWorld,
-  defaultConfig,
   step,
-  submit,
   type PlayerInput,
-  type Request,
   type World,
 } from "./sim";
 import {
@@ -39,7 +36,7 @@ if (container === null || uiRoot === null) {
 }
 
 const app = await createRenderer(container);
-const scene = createScene(app, createTextures());
+const scene = createScene(app);
 const keyboard = createKeyboardInput(window);
 
 const TICK_MS = 1000 / TICK_RATE;
@@ -70,7 +67,6 @@ let world: World | null = null;
 let screen: Screen = "title";
 let myId = 0;
 let lobby: LobbyInfo | null = null;
-let names = new Map<number, string>();
 let bot: ReturnType<typeof createBot> | null = null;
 let pending = 0;
 
@@ -86,7 +82,6 @@ const beginMatch = (started: World, id: number): void => {
 };
 
 const updateMembers = (members: Member[]): void => {
-  names = new Map(members.map((m) => [m.id, m.name]));
   if (lobby !== null) lobby = { ...lobby, members };
 };
 
@@ -94,7 +89,10 @@ const startSolo = (): void => {
   mode = { kind: "solo" };
   lobby = null;
   // 乱数のシードは試合ごとに変える(sim の中では Date.now を使わない)
-  beginMatch(createWorld(defaultConfig(), Date.now() >>> 0, 1), 0);
+  beginMatch(
+    createWorld(Date.now() >>> 0, 1, { role: "solo", localIds: [0] }),
+    0,
+  );
 };
 
 const startHost = (name: string): void => {
@@ -106,7 +104,7 @@ const startHost = (name: string): void => {
     status: "部屋を作っています…",
   };
   screen = "lobby";
-  const hostSession = createHostSession(defaultConfig(), name || "ホスト", {
+  const hostSession = createHostSession(name || "ホスト", {
     onLobby: updateMembers,
     onStart: beginMatch,
   });
@@ -142,7 +140,6 @@ const startJoin = (rawCode: string, name: string): void => {
   joinRoom(code)
     .then((link) => {
       const clientSession = createClientSession(
-        defaultConfig(),
         prepare(link),
         name || "参加者",
         {
@@ -172,11 +169,6 @@ const startJoin = (rawCode: string, name: string): void => {
     });
 };
 
-/** 自分の機体の強化を頼む(1 人用とホストはその場で決まる) */
-const request = (make: (playerId: number) => Request): void => {
-  if (world !== null) submit(world, make(myId));
-};
-
 const hud = createHud(uiRoot, {
   onSolo: startSolo,
   onHost: startHost,
@@ -186,22 +178,8 @@ const hud = createHud(uiRoot, {
       mode.session.start(Date.now() >>> 0);
     }
   },
-  onAgain: () => {
-    if (mode.kind === "solo") {
-      startSolo();
-      return;
-    }
-    // 複数人のときはタイトルからやり直す
+  onBackToTitle: () => {
     location.href = location.pathname;
-  },
-  onBuy: (index) => {
-    request((playerId) => ({ kind: "buy", playerId, index }));
-  },
-  onReroll: () => {
-    request((playerId) => ({ kind: "reroll", playerId }));
-  },
-  onReady: () => {
-    request((playerId) => ({ kind: "ready", playerId }));
   },
 });
 
@@ -215,7 +193,7 @@ document.addEventListener("visibilitychange", () => {
   if (mode.kind === "host") {
     mode.session.setPaused(document.hidden);
     // 裏に回ると描画のループが止まるので、ここで送り切る
-    mode.session.flush(world);
+    mode.session.flush();
   }
 });
 
@@ -229,7 +207,7 @@ const debugText = (): string | null => {
   ];
   if (world !== null) {
     lines.push(
-      `tick ${String(world.tick)} / 敵 ${String(world.enemies.length)} / 人数 ${String(world.players.length)}`,
+      `tick ${String(world.tick)} / 人数 ${String(world.players.length)}`,
     );
   }
   if (mode.kind === "client") {
@@ -257,20 +235,15 @@ app.ticker.add((ticker) => {
         ),
       );
       session()?.afterStep(current);
-      scene.addEvents(current.events);
       pending -= TICK_MS;
     }
   }
   // 確実な道で送るものは、フレームの終わりにまとめて送る
-  session()?.flush(current);
-  if (current !== null) scene.draw(current, pending / TICK_MS, myId);
+  session()?.flush();
+  if (current !== null) scene.draw(current, pending / TICK_MS);
   hud.update({
     screen,
-    world: current,
-    myId,
-    isSolo: mode.kind === "solo",
     lobby,
-    names,
     debug: debugText(),
   });
 });

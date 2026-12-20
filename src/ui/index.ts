@@ -1,4 +1,4 @@
-// DOM の画面(所持金・強化など)と入力。docs/ARCHITECTURE.md の render と ui を参照
+// DOM の画面(タイトル・部屋など)と入力。docs/ARCHITECTURE.md の render と ui を参照
 export { createBot } from "./bot";
 export {
   createHud,

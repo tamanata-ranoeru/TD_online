@@ -1,12 +1,4 @@
-import {
-  applyBroadcast,
-  createWorld,
-  handleRequest,
-  isLocal,
-  setRemotePosition,
-  type SimConfig,
-  type World,
-} from "../sim";
+import { createWorld, isLocal, setRemotePosition, type World } from "../sim";
 import type { Link } from "./link";
 import {
   parseMessage,
@@ -17,7 +9,7 @@ import {
 
 /** 部屋の人数の上限(rules.md) */
 export const MAX_PLAYERS = 4;
-/** ホストの機体の番号 */
+/** ホストのプレイヤーの番号 */
 export const HOST_ID = 0;
 /** 往復の時間を測る間隔 */
 const PING_INTERVAL_MS = 1000;
@@ -25,7 +17,7 @@ const PING_INTERVAL_MS = 1000;
 export type SessionHandlers = {
   /** 部屋の顔ぶれが変わった */
   onLobby?(members: Member[]): void;
-  /** 試合が始まった。myId はこの画面で操作する機体の番号 */
+  /** 試合が始まった。myId はこの画面で操作するプレイヤーの番号 */
   onStart?(world: World, myId: number): void;
   /** ホストが一時停止・再開した(参加者だけ) */
   onPause?(isPaused: boolean): void;
@@ -48,16 +40,11 @@ function createOutbox(link: Link) {
   };
 }
 
-/** 自分の機体の位置を速い道で送る。つかまれている・飛んでいる・復活待ちの間は送らない */
-function positionsOf(
-  world: World,
-  ids: readonly number[],
-  nextSeq: () => number,
-): PositionMessage[] {
+/** 自分の位置を、速い道で送る形にする */
+function positionsOf(world: World, nextSeq: () => number): PositionMessage[] {
   const list: PositionMessage[] = [];
   for (const player of world.players) {
-    if (!ids.includes(player.id)) continue;
-    if (player.carry.kind !== "free" || player.life.kind === "dead") continue;
+    if (!isLocal(world, player.id)) continue;
     list.push({
       t: "pos",
       id: player.id,
@@ -95,7 +82,6 @@ type Guest = {
  * 参加者から届いたものは、そのフレームの終わりにまとめて全員へ送る
  */
 export function createHostSession(
-  config: SimConfig,
   hostName: string,
   handlers: SessionHandlers = {},
 ) {
@@ -132,7 +118,7 @@ export function createHostSession(
     const message = parseMessage(data);
     if (message === null) return;
     if (message.t === "pos") {
-      // 他人の機体の位置は受け取らない(なりすましを防ぐためではなく、取り違えを防ぐため)
+      // 他人の位置は受け取らない(なりすましを防ぐためではなく、取り違えを防ぐため)
       if (message.id !== guest.id || !isFresh(message)) return;
       if (world !== null)
         setRemotePosition(world, message.id, toState(message));
@@ -151,12 +137,6 @@ export function createHostSession(
           break;
         case "ping":
           guest.outbox.push({ t: "pong", at: item.at });
-          break;
-        case "req":
-          // 自分の機体のことしか頼めない
-          if (world !== null && item.r.playerId === guest.id) {
-            handleRequest(world, item.r);
-          }
           break;
         default:
           break;
@@ -185,7 +165,7 @@ export function createHostSession(
       });
       link.onClose(() => {
         guest.isConnected = false;
-        // 試合中に抜けた人の機体は、その場に残る(CPU に替えるのは MVP の後)
+        // 試合中に抜けた人を消すのは、試作の段階 2 で作る(docs/ARCHITECTURE.md)。今はその場に残る
         if (world === null) announceLobby();
       });
       guest.outbox.push({ t: "welcome", id });
@@ -204,7 +184,7 @@ export function createHostSession(
       const playerCount = connected.length + 1;
       toAll({ t: "lobby", members: members() });
       toAll({ t: "start", seed, playerCount });
-      world = createWorld(config, seed, playerCount, {
+      world = createWorld(seed, playerCount, {
         role: "host",
         localIds: [HOST_ID],
       });
@@ -217,31 +197,17 @@ export function createHostSession(
       toAll({ t: "pause", isPaused });
     },
 
-    /** 1 tick ごと。自分の機体の位置を速い道で配る */
+    /** 1 tick ごと。自分の位置を速い道で配る */
     afterStep(current: World): void {
-      for (const message of positionsOf(
-        current,
-        current.localIds,
-        () => seq++,
-      )) {
+      for (const message of positionsOf(current, () => seq++)) {
         for (const guest of guests) {
           if (guest.isConnected) guest.link.send(message, "fast");
         }
       }
     },
 
-    /** フレームの終わり。sim が出したものと、たまったものをまとめて送る */
-    flush(current: World | null): void {
-      if (current !== null) {
-        for (const out of current.outbox) {
-          if (out.to === "all") toAll({ t: "msg", m: out.message });
-          if (out.to === "one") {
-            const guest = guests.find((g) => g.id === out.playerId);
-            guest?.outbox.push({ t: "msg", m: out.message });
-          }
-        }
-        current.outbox = [];
-      }
+    /** フレームの終わり。たまったものをまとめて送る */
+    flush(): void {
       for (const guest of guests) if (guest.isConnected) guest.outbox.flush();
     },
 
@@ -262,9 +228,8 @@ function toState(message: PositionMessage) {
   };
 }
 
-/** 参加者。自分の機体のことをホストに送り、ホストから届いたものを自分の世界に反映する */
+/** 参加者。自分のことをホストに送り、ホストから届いたものを自分の世界に反映する */
 export function createClientSession(
-  config: SimConfig,
   link: Link,
   name: string,
   handlers: SessionHandlers = {},
@@ -300,14 +265,11 @@ export function createClientSession(
           break;
         case "start":
           if (myId === null) break;
-          world = createWorld(config, item.seed, item.playerCount, {
+          world = createWorld(item.seed, item.playerCount, {
             role: "client",
             localIds: [myId],
           });
           handlers.onStart?.(world, myId);
-          break;
-        case "msg":
-          if (world !== null) applyBroadcast(world, item.m);
           break;
         case "pause":
           handlers.onPause?.(item.isPaused);
@@ -322,25 +284,15 @@ export function createClientSession(
   });
 
   return {
-    /** 1 tick ごと。自分の機体の位置を速い道で送る */
+    /** 1 tick ごと。自分の位置を速い道で送る */
     afterStep(current: World): void {
-      for (const message of positionsOf(
-        current,
-        current.localIds,
-        () => seq++,
-      )) {
+      for (const message of positionsOf(current, () => seq++)) {
         link.send(message, "fast");
       }
     },
 
-    /** フレームの終わり。自分の機体のことをまとめてホストへ送る */
-    flush(current: World | null): void {
-      if (current !== null) {
-        for (const out of current.outbox) {
-          if (out.to === "host") outbox.push({ t: "req", r: out.request });
-        }
-        current.outbox = [];
-      }
+    /** フレームの終わり。たまったものをまとめて送る */
+    flush(): void {
       const now = performance.now();
       if (now - lastPingAt >= PING_INTERVAL_MS) {
         lastPingAt = now;

@@ -27,27 +27,18 @@ describe("受け取ったデータの確かめ", () => {
       t: "batch",
       items: [
         { t: "ping", at: 1 },
-        {
-          t: "req",
-          r: { kind: "grab", playerId: 1, target: { kind: "bomb" } },
-        },
-        {
-          t: "req",
-          r: { kind: "grab", playerId: 1, target: { kind: "rack", index: 0 } },
-        },
-        { t: "msg", m: { kind: "killed", ids: [1, "2"] } },
-        { t: "msg", m: { kind: "killed", ids: [1, 2] } },
+        { t: "ping", at: "1" },
+        { t: "lobby", members: [{ id: 0 }] },
+        { t: "start", seed: 5, playerCount: 2 },
+        { t: "start", seed: 5 },
+        null,
       ],
     });
     expect(parsed).toEqual({
       t: "batch",
       items: [
         { t: "ping", at: 1 },
-        {
-          t: "req",
-          r: { kind: "grab", playerId: 1, target: { kind: "rack", index: 0 } },
-        },
-        { t: "msg", m: { kind: "killed", ids: [1, 2] } },
+        { t: "start", seed: 5, playerCount: 2 },
       ],
     });
   });

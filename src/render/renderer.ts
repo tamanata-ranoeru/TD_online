@@ -19,7 +19,7 @@ export function integerScale(
  * 小さなキャンバスを CSS で拡大すると、位置が基準の解像度の 1 ドット単位に丸められ、
  * 動きがガタガタに見える。拡大後の大きさで描けば、位置は画面の 1 ピクセル単位で動ける
  * (rules.md: 見た目はドット絵だが、動きはマス目に縛られない)。
- * 絵がぼけないよう、テクスチャは nearest で拡大する(sprites.ts)
+ * 絵を使うようになったら、ぼけないようにテクスチャを nearest で拡大する
  */
 export async function createRenderer(
   container: HTMLElement,
