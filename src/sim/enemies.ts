@@ -1,61 +1,43 @@
 import {
-  directionTo,
   distance,
   isTouching,
   moveBody,
+  pushOut,
   steerAround,
 } from "./geometry";
 import { randomSpot } from "./money";
+import { pathDirection } from "./path";
 import { isExposed, killPlayer } from "./players";
 import type { Collector, Enemy, Player, Point, World } from "./types";
 
 /** 夜の始めに、これから現れる敵を決める */
 export function scheduleEnemies(world: World): void {
   const { collector, fakeMoney } = world.config;
-  world.arrivals.push({
-    kind: "collector",
-    ticksLeft: collector.firstAppearTicks,
-  });
+  for (const ticksLeft of collector.appearTicks) {
+    world.arrivals.push({ kind: "collector", ticksLeft });
+  }
   for (let i = 0; i < fakeMoney.count; i++) arrive(world, "fakeMoney");
 }
 
+/** 取り立て屋が現れ、誰も追わないときに歩き回る深さ。巣穴の前には居座らない */
+const WANDER_DEPTH = 0.6;
+
+const wanderSpot = (world: World): Point | null =>
+  randomSpot(world, WANDER_DEPTH, 1);
+
 function arrive(world: World, kind: Enemy["kind"]): void {
-  const at = kind === "collector" ? randomEdge(world) : fakeMoneySpot(world);
+  const { minDepth, maxDepth } = world.config.fakeMoney;
+  const at =
+    kind === "collector"
+      ? wanderSpot(world)
+      : randomSpot(world, minDepth, maxDepth);
   if (at === null) return;
   const body = { id: world.nextId++, ...at, prevX: at.x, prevY: at.y };
   world.enemies.push(
     kind === "collector"
-      ? {
-          ...body,
-          kind,
-          targetId: null,
-          restLeft: 0,
-          wanderTo: randomEdge(world),
-        }
+      ? { ...body, kind, targetId: null, restLeft: 0, wanderTo: at }
       : { ...body, kind },
   );
-}
-
-function fakeMoneySpot(world: World): Point | null {
-  const { minDistance, maxDistance } = world.config.fakeMoney;
-  return randomSpot(world, minDistance, maxDistance);
-}
-
-/** マップの端のどこか */
-function randomEdge(world: World): Point {
-  const { width, height } = world.config.map;
-  const { radius } = world.config.collector;
-  const along = world.rng.next();
-  switch (world.rng.nextInt(0, 4)) {
-    case 0:
-      return { x: along * width, y: radius };
-    case 1:
-      return { x: along * width, y: height - radius };
-    case 2:
-      return { x: radius, y: along * height };
-    default:
-      return { x: width - radius, y: along * height };
-  }
 }
 
 /** いなくなり、しばらくすると別の場所に現れる */
@@ -130,29 +112,28 @@ function moveCollector(world: World, enemy: Collector): void {
     walk(world, enemy, target, speed);
     return;
   }
-  // 巣穴の前に居座らないよう、誰も追わない間は端へ歩く
   if (distance(enemy, enemy.wanderTo) < collector.radius * 2) {
-    enemy.wanderTo = randomEdge(world);
+    enemy.wanderTo = wanderSpot(world) ?? enemy.wanderTo;
   }
   walk(world, enemy, enemy.wanderTo, collector.wanderSpeed);
 }
 
 function walk(world: World, enemy: Collector, to: Point, speed: number): void {
-  const { map, collector } = world.config;
+  const { map } = world;
+  const { radius } = world.config.collector;
   // 巣穴には入れない
-  const obstacles = [...map.rocks, map.nest];
   const direction = steerAround(
     enemy,
-    directionTo(enemy, to),
-    collector.radius,
-    obstacles,
+    pathDirection(map, enemy, to, true),
+    radius,
+    map.nest,
   );
   const step = Math.min(speed, distance(enemy, to));
   moveBody(
     enemy,
     { x: direction.x * step, y: direction.y * step },
-    collector.radius,
+    radius,
     map,
-    obstacles,
   );
+  pushOut(enemy, radius, map.nest);
 }

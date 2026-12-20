@@ -11,7 +11,7 @@ export const findPlayer = (world: World, id: number): Player | undefined =>
   world.players.find((player) => player.id === id);
 
 export const isInNest = (world: World, at: Point): boolean =>
-  isTouching(at, 0, world.config.map.nest, world.config.map.nest.radius);
+  isTouching(at, 0, world.map.nest, world.map.nest.radius);
 
 /** 敵や砲撃に当たる状態か。巣穴の中・司令席・復活待ちの間は当たらない */
 export const isExposed = (world: World, player: Player): boolean =>
@@ -32,14 +32,15 @@ export function movePlayer(
     player.facingY = input.moveY / length;
   }
   if (length === 0) return;
+  player.headingX = input.moveX / length;
+  player.headingY = input.moveY / length;
   // 斜めに動いても速くならないようにする
   const speed = (world.config.player.speed * Math.min(1, length)) / length;
   moveBody(
     player,
     { x: input.moveX * speed, y: input.moveY * speed },
     world.config.player.radius,
-    world.config.map,
-    world.config.map.rocks,
+    world.map,
   );
 }
 
@@ -116,7 +117,7 @@ export function respawnPlayers(world: World): void {
     const seated = world.players.find((p) => p.status.kind === "seated");
     if (seated !== undefined) ejectFromSeat(world, seated);
     player.status = { kind: "seated" };
-    teleport(player, world.config.map.nest);
+    teleport(player, world.map.nest);
     world.events.push({
       kind: "respawned",
       playerId: player.id,
@@ -130,7 +131,7 @@ const EJECT_DIRECTIONS = 8;
 
 /** 巣穴の外の、敵からいちばん遠い側へ出す。出た瞬間に死ぬと理不尽なため */
 function ejectFromSeat(world: World, player: Player): void {
-  const { nest } = world.config.map;
+  const { nest } = world.map;
   const reach = nest.radius + world.config.player.radius * 2;
   const first = world.rng.nextInt(0, EJECT_DIRECTIONS);
   let best: Point = { x: nest.x + reach, y: nest.y };
@@ -153,8 +154,8 @@ function ejectFromSeat(world: World, player: Player): void {
   player.status = { kind: "outside" };
   teleport(player, best);
   const out = directionTo(nest, best);
-  player.facingX = player.prevFacingX = out.x;
-  player.facingY = player.prevFacingY = out.y;
+  player.facingX = player.headingX = out.x;
+  player.facingY = player.headingY = out.y;
 }
 
 /** 瞬間移動。途中を補間して描かないよう、前の位置もそろえる */

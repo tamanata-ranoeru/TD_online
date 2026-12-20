@@ -6,7 +6,10 @@ import {
   directionTo,
   distance,
   isInNest,
-  steerAround,
+  openNeighbors,
+  pathDirection,
+  tileAt,
+  tileCenter,
   type Player,
   type PlayerCommand,
   type PlayerInput,
@@ -19,6 +22,9 @@ export type Bot = {
   sample(world: World): PlayerInput;
   command(world: World): PlayerCommand | null;
 };
+
+/** 帰り道の長さの見積もり。壁をよけるので、まっすぐの距離より長い */
+const DETOUR = 1.6;
 
 /**
  * 自動で動くマーモット。お金を集めて、欲張り加減に応じて持ち帰る。賢くはしない。
@@ -46,40 +52,49 @@ export function createBot(myId: number, seed: number): Bot {
     }
     const untilTick = world.tick + BOT.giveUpTicks;
     const nearest = seen.sort((a, b) => distance(a, me) - distance(b, me))[0];
-    const { width, height } = world.config.map;
+    const tiles = world.map.walls.flatMap((isWall, t) => (isWall ? [] : [t]));
+    const anywhere = tiles[rng.nextInt(0, tiles.length)] ?? 0;
     goal =
       nearest === undefined
         ? {
             id: null,
-            x: rng.next() * width,
-            y: rng.next() * height,
+            ...tileCenter(world.map, anywhere),
             untilTick,
           }
         : { id: nearest.id, x: nearest.x, y: nearest.y, untilTick };
     return goal;
   };
 
-  /** 見えている危ないものから離れる向き。なければ null */
-  const dangerAway = (world: World, me: Player): Point | null => {
+  /** 見えている危ないものから逃げる向き。なければ null */
+  const fleeDirection = (world: World, me: Player): Point | null => {
     const shell = world.shells.find(
       (s) =>
-        canSee(world, me, s) && distance(s, me) < world.config.shell.radius,
+        distance(s, me) < world.config.shell.radius && canSee(world, me, s),
     );
     if (shell !== undefined) return directionTo(shell, me);
     const collector = world.enemies.find(
       (e) => e.kind === "collector" && canSee(world, me, e),
     );
-    return collector === undefined ? null : directionTo(collector, me);
+    if (collector === undefined) return null;
+    const home = pathDirection(world.map, me, world.map.nest);
+    const toward = directionTo(me, collector);
+    if (home.x * toward.x + home.y * toward.y < 0.3) return home;
+    // 帰り道がふさがれている。取り立て屋からいちばん遠い隣の通路へ
+    const exits = openNeighbors(world.map, tileAt(world.map, me))
+      .map((tile) => tileCenter(world.map, tile))
+      .sort((a, b) => distance(b, collector) - distance(a, collector));
+    return exits[0] === undefined ? null : directionTo(me, exits[0]);
   };
 
   return {
     sample(world) {
       const me = world.players.find((p) => p.id === myId);
       if (me?.status.kind !== "outside") return NO_INPUT;
-      const { nest, rocks } = world.config.map;
+      const { nest } = world.map;
       if (isInNest(world, me) && me.carried === 0) greed = newGreed();
 
-      const ticksHome = distance(me, nest) / world.config.player.speed;
+      const ticksHome =
+        (distance(me, nest) * DETOUR) / world.config.player.speed;
       const ticksLeft =
         world.phase.kind === "night" ? world.phase.ticksLeft : 0;
       const wanted = chooseGoal(world, me);
@@ -88,17 +103,8 @@ export function createBot(myId: number, seed: number): Bot {
       const target = shouldReturn ? nest : wanted;
       if (target === nest && isInNest(world, me)) return NO_INPUT;
 
-      const away = dangerAway(world, me);
-      const toTarget = directionTo(me, target);
-      // 危ないときは、行き先へ向かいながら離れる
-      const wish =
-        away === null
-          ? toTarget
-          : directionTo(
-              { x: 0, y: 0 },
-              { x: toTarget.x + away.x * 1.5, y: toTarget.y + away.y * 1.5 },
-            );
-      const to = steerAround(me, wish, world.config.player.radius, rocks);
+      const to =
+        fleeDirection(world, me) ?? pathDirection(world.map, me, target);
       return { moveX: to.x, moveY: to.y };
     },
 

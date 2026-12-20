@@ -9,17 +9,24 @@ export const PLAYER = {
   respawnTicks: seconds(3),
 };
 
-/** 外の人の視界 */
+/** 外の人の視界。壁の向こうは見えない */
 export const VISION = {
-  /** 向いている方向に見える距離と、扇形の半分の角度(ラジアン) */
-  range: 150,
-  halfAngle: (40 * Math.PI) / 180,
+  /** 暗い所で、カメラの方向に見える距離と、扇形の半分の角度(ラジアン) */
+  range: 170,
+  halfAngle: (42 * Math.PI) / 180,
+  /** 明かりに照らされたものが見える距離 */
+  litRange: 450,
   /** 向きに関係なく見える、すぐ周りの距離 */
-  nearRadius: 28,
+  nearRadius: 26,
 };
 
-/** 一人称の操作 */
-export const FIRST_PERSON = {
-  /** 向きを変える速さ(1 tick あたりのラジアン) */
-  turnSpeed: perSecond(3.2),
+/** 三人称のカメラ */
+export const CAMERA = {
+  /** マーモットの後ろへの距離と、地面からの高さ */
+  distance: 62,
+  height: 27,
+  /** マウスを 1 ピクセル動かしたときに回る角度(ラジアン) */
+  mouseSensitivity: 0.0032,
+  /** 矢印キーで回る速さ(1 秒あたりのラジアン) */
+  keyTurnSpeed: 2.8,
 };

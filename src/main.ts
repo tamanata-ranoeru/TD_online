@@ -17,6 +17,7 @@ import { createRenderer, createScene } from "./render";
 import {
   createWorld,
   findPlayer,
+  heartbeatLevel,
   runCommand,
   step,
   type PlayerCommand,
@@ -25,13 +26,13 @@ import {
 } from "./sim";
 import {
   createBot,
+  createHeartbeat,
   createHud,
   createInput,
   type Bot,
   type KeyAction,
   type LobbyInfo,
   type Screen,
-  type ViewMode,
 } from "./ui";
 
 const container = document.getElementById("game");
@@ -73,7 +74,8 @@ let world: World | null = null;
 let screen: Screen = "title";
 /** 今操作しているマーモット。1 台で試すときは切り替えられる */
 let myId = 0;
-let view: ViewMode = "topDown";
+/** 前のフレームで外にいた、操作中の 1 匹の番号。替わったらカメラを合わせ直す */
+let lookingId: number | null = null;
 let lobby: LobbyInfo | null = null;
 let bots = new Map<number, Bot>();
 let pending = 0;
@@ -93,6 +95,7 @@ const beginMatch = (started: World, id: number): void => {
     ]),
   );
   scene.reset();
+  heartbeat.enableSound();
 };
 
 const updateMembers = (members: Member[]): void => {
@@ -219,6 +222,7 @@ const command = (playerId: number, order: PlayerCommand): void => {
 };
 
 const onKey = (action: KeyAction): void => {
+  if (action === "toggleSound") heartbeat.toggleSound();
   if (world === null || screen !== "playing") return;
   switch (action) {
     case "seat": {
@@ -226,9 +230,6 @@ const onKey = (action: KeyAction): void => {
       command(myId, { kind: isSeated ? "leave" : "sit" });
       break;
     }
-    case "toggleView":
-      view = view === "topDown" ? "firstPerson" : "topDown";
-      break;
     case "switchPlayer": {
       const { localIds } = world;
       const next = (localIds.indexOf(myId) + 1) % localIds.length;
@@ -238,6 +239,7 @@ const onKey = (action: KeyAction): void => {
   }
 };
 
+const heartbeat = createHeartbeat(uiRoot);
 const input = createInput(window, {
   onKey,
   onPoint: (clientX, clientY, isSecondary) => {
@@ -254,7 +256,7 @@ const sampleInputs = (current: World): PlayerInput[] =>
   current.players.map((player) => {
     const bot = bots.get(player.id);
     if (player.id === myId && !useBot) {
-      return input.sample(view, { x: player.facingX, y: player.facingY });
+      return input.sample();
     }
     if (bot === undefined) return { moveX: 0, moveY: 0 };
     const order = bot.command(current);
@@ -284,8 +286,25 @@ const debugText = (): string | null => {
   return lines.join("\n");
 };
 
+/** 外にいる間だけマウスで見回す。操作する 1 匹が替わったら、その向きに合わせる */
+const updateCamera = (current: World | null, elapsedSeconds: number): void => {
+  const me = current === null ? undefined : findPlayer(current, myId);
+  const isOutside = screen === "playing" && me?.status.kind === "outside";
+  const isOver = current !== null && current.phase.kind !== "night";
+  const isLooking = isOutside && !isOver;
+  if (isLooking && lookingId !== myId) {
+    input.lookAt({ x: me.facingX, y: me.facingY });
+  }
+  lookingId = isLooking ? myId : null;
+  input.setLooking(isLooking);
+  input.update(elapsedSeconds);
+  const isCalm = current === null || me === undefined || !isLooking;
+  heartbeat.update(isCalm ? 0 : heartbeatLevel(current, me), elapsedSeconds);
+};
+
 app.ticker.add((ticker) => {
   const current = world;
+  updateCamera(current, ticker.deltaMS / 1000);
   if (current !== null && screen === "playing") {
     pending = Math.min(pending + ticker.deltaMS, TICK_MS * MAX_TICKS_PER_FRAME);
     while (pending >= TICK_MS) {
@@ -299,15 +318,19 @@ app.ticker.add((ticker) => {
   // 確実な道で送るものは、フレームの終わりにまとめて送る
   session()?.flush();
   if (current !== null) {
+    const me = findPlayer(current, myId);
+    const yaw =
+      useBot && me !== undefined
+        ? Math.atan2(me.facingY, me.facingX)
+        : input.yaw();
     const elapsed = screen === "playing" ? ticker.deltaMS / 1000 : 0;
-    scene.draw(current, myId, view, pending / TICK_MS, elapsed);
+    scene.draw(current, myId, yaw, pending / TICK_MS, elapsed);
   }
   hud.update({
     screen,
     lobby,
     world: current,
     myId,
-    view,
     debug: debugText(),
   });
 });

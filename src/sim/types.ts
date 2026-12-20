@@ -1,4 +1,5 @@
 import type { SimConfig } from "./config";
+import type { GameMap } from "./map";
 import type { Rng } from "./rng";
 
 export type Point = { x: number; y: number };
@@ -15,11 +16,12 @@ export type PlayerStatus =
 
 export type Player = Body & {
   id: number;
-  /** 向き(長さ 1) */
+  /** 見ている向き(長さ 1)。操作している人ではカメラの向き */
   facingX: number;
   facingY: number;
-  prevFacingX: number;
-  prevFacingY: number;
+  /** 体の向き(最後に進んだ向き) */
+  headingX: number;
+  headingY: number;
   status: PlayerStatus;
   /** 持っている額。持ち帰るまでは自分のものではない */
   carried: number;
@@ -92,6 +94,7 @@ export type Role = "solo" | "host" | "client";
 export type World = {
   config: SimConfig;
   role: Role;
+  map: GameMap;
   /** この画面で操作するプレイヤーの番号 */
   localIds: number[];
   rng: Rng;
@@ -117,7 +120,7 @@ export type PlayerInput = {
   /** -1〜1 */
   moveX: number;
   moveY: number;
-  /** 向き(長さ 1)。なければ進む方向を向く */
+  /** 見る向き(長さ 1)。なければ進む方向を見る */
   facing?: Point;
 };
 

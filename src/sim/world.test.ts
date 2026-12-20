@@ -18,22 +18,31 @@ describe("移動", () => {
   it("マップの外へ出ない", () => {
     const world = solo();
     for (let i = 0; i < 200; i++) step(world, [{ moveX: 1, moveY: 0 }]);
-    expect(playerOf(world, 0).x).toBe(995);
+    expect(playerOf(world, 0).x).toBeCloseTo(995, 1);
   });
 
-  it("岩を通り抜けない", () => {
+  it("壁を通り抜けず、斜めに押すと壁に沿って滑る", () => {
     const world = quietWorld(1, (config) => {
-      config.map.rocks = [{ x: 600, y: 500, radius: 20 }];
+      const open = ".".repeat(20);
+      const walled = `${".".repeat(12)}#${".".repeat(7)}`;
+      config.map.layout = Array.from({ length: 20 }, (_, row) =>
+        row >= 8 && row <= 14 ? walled : open,
+      );
     });
     const player = playerOf(world, 0);
-    for (let i = 0; i < 100; i++) step(world, [{ moveX: 1, moveY: 0 }]);
-    expect(player.x).toBeLessThanOrEqual(575);
+    for (let i = 0; i < 30; i++) step(world, [{ moveX: 1, moveY: 1 }]);
+    expect(player.x).toBeCloseTo(595, 1);
+    expect(player.y).toBeGreaterThan(600);
   });
 
-  it("向きを渡すと、進む方向と別の向きを向ける(一人称の後ずさり)", () => {
+  it("向きを渡すと、進む方向と別の向きを向ける(カメラを見たままの後ずさり)", () => {
     const world = solo();
     step(world, [{ moveX: 0, moveY: 1, facing: { x: 0, y: -1 } }]);
-    expect(playerOf(world, 0)).toMatchObject({ y: 505, facingY: -1 });
+    expect(playerOf(world, 0)).toMatchObject({
+      y: 505,
+      facingY: -1,
+      headingY: 1,
+    });
   });
 });
 

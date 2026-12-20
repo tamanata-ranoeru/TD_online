@@ -8,9 +8,5 @@ export {
   type LobbyInfo,
   type Screen,
 } from "./hud";
-export {
-  createInput,
-  type Input,
-  type KeyAction,
-  type ViewMode,
-} from "./input";
+export { createHeartbeat } from "./heartbeat";
+export { createInput, type Input, type KeyAction } from "./input";

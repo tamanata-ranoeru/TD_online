@@ -2,18 +2,20 @@ import { defaultConfig, type SimConfig } from "./config";
 import type { Collector, Player, World } from "./types";
 import { createWorld, step } from "./world";
 
-/** 岩・お金・敵のない静かな世界。テストに要るものだけを足して使う */
+/** 壁・お金・敵のない静かな世界。テストに要るものだけを足して使う */
 export function quietWorld(
   playerCount = 2,
   adjust: (config: SimConfig) => void = () => undefined,
 ): World {
   const config = defaultConfig();
+  // 1000×1000 の広場。巣穴は真ん中の (500, 500)
   config.map = {
-    width: 1000,
-    height: 1000,
-    nest: { x: 500, y: 500, radius: 30 },
-    rocks: [],
+    ...config.map,
+    tileSize: 50,
+    nestRadius: 30,
+    layout: Array.from({ length: 20 }, () => ".".repeat(20)),
   };
+  config.lamp = { ...config.lamp, count: 0, nestRadius: 60 };
   config.player = { radius: 5, speed: 5, respawnTicks: 10 };
   config.night = { durationTicks: 1000, target: 100 };
   config.money = { ...config.money, rings: [] };
@@ -26,7 +28,7 @@ export function quietWorld(
     chaseSpeedPerMoney: 0.01,
     maxChaseSpeed: 6,
     restTicks: 10,
-    firstAppearTicks: 100_000,
+    appearTicks: [],
     returnTicks: 30,
   };
   adjust(config);

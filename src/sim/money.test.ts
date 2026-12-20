@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createRng } from "./rng";
-import { distance } from "./geometry";
+import { tileAt } from "./map";
 import { totalBanked } from "./players";
 import { addCollector, place, playerOf, quietWorld, run } from "./test-helpers";
 import type { World } from "./types";
@@ -49,15 +49,15 @@ describe("お金", () => {
     expect(other.carried).toBe(80);
   });
 
-  it("本番の数値では、奥ほど高いお金が決めた数だけ落ちている", () => {
+  it("本番の数値では、奥ほど高いお金が、決めた数だけ通路に落ちている", () => {
     const world = createWorld(3, 1, { role: "solo", localIds: [0] });
     const { rings } = world.config.money;
     expect(world.money).toHaveLength(rings.reduce((n, r) => n + r.count, 0));
     for (const money of world.money) {
       const ring = rings.find((r) => r.value === money.value);
-      const far = distance(money, world.config.map.nest);
-      expect(far).toBeGreaterThanOrEqual(ring?.minDistance ?? Infinity);
-      expect(far).toBeLessThanOrEqual(ring?.maxDistance ?? 0);
+      const depth = world.map.depths[tileAt(world.map, money)] ?? -1;
+      expect(depth).toBeGreaterThanOrEqual(ring?.minDepth ?? Infinity);
+      expect(depth).toBeLessThanOrEqual(ring?.maxDepth ?? 0);
     }
   });
 

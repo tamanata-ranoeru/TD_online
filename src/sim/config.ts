@@ -1,6 +1,7 @@
 import {
   COLLECTOR,
   FAKE_MONEY,
+  LAMP,
   MAP,
   MARK,
   MONEY,
@@ -14,6 +15,7 @@ const DEFAULT_CONFIG = {
   player: PLAYER,
   vision: VISION,
   map: MAP,
+  lamp: LAMP,
   night: NIGHT,
   money: MONEY,
   shell: SHELL,

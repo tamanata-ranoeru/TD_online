@@ -1,6 +1,12 @@
 import { Container, Graphics } from "pixi.js";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
-import type { Point, World } from "../sim";
+import {
+  canSeeFromSeat,
+  castRay,
+  tileCenter,
+  type Point,
+  type World,
+} from "../sim";
 import {
   COLORS,
   bagRadius,
@@ -11,25 +17,45 @@ import {
 } from "./common";
 import { EFFECT_SECONDS } from "./effects";
 
-const RADAR = { back: 0x04140b, line: 0x0f3d22, bright: 0x3ddc84 };
-const GRID = 6;
+const RADAR = { back: 0x0a2415, wall: 0x03100a, seen: 0x3ddc84 };
+/** 見えている範囲の形を作る、光の筋の間隔(ラジアン) */
+const RAY_STEP = 0.07;
 
 const mapScale = (world: World): number =>
-  Math.min(
-    SCREEN_WIDTH / world.config.map.width,
-    SCREEN_HEIGHT / world.config.map.height,
-  );
+  Math.min(SCREEN_WIDTH / world.map.width, SCREEN_HEIGHT / world.map.height);
 
 /** 基準の解像度での位置を、マップの位置に直す。マップの外なら null */
 export function commanderPointAt(world: World, at: Point): Point | null {
   const scale = mapScale(world);
-  const { width, height } = world.config.map;
+  const { width, height } = world.map;
   const x = (at.x - (SCREEN_WIDTH - width * scale) / 2) / scale;
   const y = (at.y - (SCREEN_HEIGHT - height * scale) / 2) / scale;
   return x < 0 || y < 0 || x > width || y > height ? null : { x, y };
 }
 
-/** 司令席。古いレーダーのような緑の画面で、マップ全体と敵の正体が見える */
+/** at から見える範囲の形。壁で切り取る */
+function seenShape(
+  world: World,
+  at: Point,
+  middle: number,
+  halfAngle: number,
+  range: number,
+): Point[] {
+  const shape: Point[] = [];
+  const count = Math.ceil((halfAngle * 2) / RAY_STEP);
+  for (let i = 0; i <= count; i++) {
+    const angle = middle - halfAngle + (halfAngle * 2 * i) / count;
+    const ray = { x: Math.cos(angle), y: Math.sin(angle) };
+    const far = castRay(world.map, at, ray, range);
+    shape.push({ x: at.x + ray.x * far, y: at.y + ray.y * far });
+  }
+  return shape;
+}
+
+/**
+ * 司令席。古いレーダーのような緑の画面で、壁と仲間はいつも見える。
+ * お金と敵は、明かりの下と、外の仲間が見ている所だけ見える。ニセ金袋の正体もわかる
+ */
 export function createCommanderView() {
   const layer = new Container();
   const g = new Graphics();
@@ -38,7 +64,8 @@ export function createCommanderView() {
   return {
     layer,
     draw({ world, alpha, effects }: Frame): void {
-      const { map, shell } = world.config;
+      const { map } = world;
+      const { shell, vision } = world.config;
       const scale = mapScale(world);
       const left = (SCREEN_WIDTH - map.width * scale) / 2;
       const top = (SCREEN_HEIGHT - map.height * scale) / 2;
@@ -48,25 +75,37 @@ export function createCommanderView() {
       });
 
       g.clear().rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT).fill(RADAR.back);
-      for (let i = 1; i < GRID; i++) {
-        g.rect((SCREEN_WIDTH * i) / GRID, 0, 1, SCREEN_HEIGHT)
-          .rect(0, (SCREEN_HEIGHT * i) / GRID, SCREEN_WIDTH, 1)
-          .fill(RADAR.line);
+      for (const lamp of map.lamps) {
+        const lit = seenShape(world, lamp, 0, Math.PI, lamp.radius);
+        g.poly(lit.map(at)).fill({ color: COLORS.light, alpha: 0.22 });
       }
-      for (const rock of map.rocks) {
-        const p = at(rock);
-        g.circle(p.x, p.y, rock.radius * scale).fill(RADAR.line);
+      for (const player of world.players) {
+        if (player.status.kind !== "outside") continue;
+        const eye = bodyAt(player, alpha);
+        const facing = Math.atan2(player.facingY, player.facingX);
+        const { halfAngle, range } = vision;
+        const seen = seenShape(world, eye, facing, halfAngle, range);
+        g.poly([eye, ...seen].map(at)).fill({ color: RADAR.seen, alpha: 0.22 });
       }
+      const size = map.tileSize * scale;
+      map.walls.forEach((isWall, tile) => {
+        if (!isWall) return;
+        const p = at(tileCenter(map, tile));
+        g.rect(p.x - size / 2, p.y - size / 2, size, size).fill(RADAR.wall);
+      });
       const nest = at(map.nest);
       g.circle(nest.x, nest.y, map.nest.radius * scale)
-        .fill({ color: RADAR.bright, alpha: 0.25 })
-        .stroke({ color: RADAR.bright, width: 1 });
+        .fill({ color: RADAR.seen, alpha: 0.25 })
+        .stroke({ color: RADAR.seen, width: 1 });
       for (const money of world.money) {
+        if (!canSeeFromSeat(world, money)) continue;
         const p = at(money);
         g.circle(p.x, p.y, moneyRadius(money.value) * 0.55).fill(COLORS.money);
       }
       for (const enemy of world.enemies) {
-        const p = at(bodyAt(enemy, alpha));
+        const body = bodyAt(enemy, alpha);
+        if (!canSeeFromSeat(world, body)) continue;
+        const p = at(body);
         if (enemy.kind === "collector") {
           g.rect(p.x - 2, p.y - 8, 4, 10)
             .fill(0xff5cf4)
@@ -87,12 +126,12 @@ export function createCommanderView() {
         g.circle(p.x, p.y, 2.5)
           .fill(playerColor(player.id))
           .poly([
-            p.x + player.facingX * 6,
-            p.y + player.facingY * 6,
-            p.x - player.facingY * 2,
-            p.y + player.facingX * 2,
-            p.x + player.facingY * 2,
-            p.y - player.facingX * 2,
+            p.x + player.headingX * 6,
+            p.y + player.headingY * 6,
+            p.x - player.headingY * 2,
+            p.y + player.headingX * 2,
+            p.x + player.headingY * 2,
+            p.y - player.headingX * 2,
           ])
           .fill(playerColor(player.id));
       }
@@ -113,7 +152,7 @@ export function createCommanderView() {
         const fade = 1 - effect.age / EFFECT_SECONDS;
         const isExplosion = effect.kind === "explosion";
         g.circle(p.x, p.y, isExplosion ? shell.radius * scale : 5).fill({
-          color: isExplosion ? 0xffb347 : playerColor(effect.playerId),
+          color: isExplosion ? COLORS.explosion : playerColor(effect.playerId),
           alpha: fade,
         });
       }

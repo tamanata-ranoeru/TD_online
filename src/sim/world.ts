@@ -1,5 +1,6 @@
 import { defaultConfig, type SimConfig } from "./config";
 import { scheduleEnemies, updateEnemies } from "./enemies";
+import { createMap, type GameMap } from "./map";
 import { placeMoney } from "./money";
 import {
   bankMoney,
@@ -32,15 +33,18 @@ export function createWorld(
   options: WorldOptions,
 ): World {
   const config = options.config ?? defaultConfig();
+  const rng = createRng(seed);
+  const map = createMap(config, rng);
   const world: World = {
     config,
+    map,
     role: options.role,
     localIds: options.localIds,
-    rng: createRng(seed),
+    rng,
     tick: 0,
     phase: { kind: "night", ticksLeft: config.night.durationTicks },
     players: Array.from({ length: playerCount }, (_, id) =>
-      createPlayer(config, id, playerCount),
+      createPlayer(config, map, id, playerCount),
     ),
     remotePositions: new Map(),
     money: [],
@@ -61,12 +65,13 @@ export function createWorld(
 /** 巣穴の中に、横に並べて置く */
 function createPlayer(
   config: SimConfig,
+  map: GameMap,
   id: number,
   playerCount: number,
 ): Player {
   const spacing = config.player.radius * START_SPACING;
-  const x = config.map.nest.x + (id - (playerCount - 1) / 2) * spacing;
-  const y = config.map.nest.y;
+  const x = map.nest.x + (id - (playerCount - 1) / 2) * spacing;
+  const y = map.nest.y;
   return {
     id,
     x,
@@ -75,8 +80,8 @@ function createPlayer(
     prevY: y,
     facingX: 0,
     facingY: -1,
-    prevFacingX: 0,
-    prevFacingY: -1,
+    headingX: 0,
+    headingY: -1,
     status: { kind: "outside" },
     carried: 0,
     banked: 0,
@@ -124,10 +129,6 @@ function rememberPrevious(world: World): void {
   for (const body of [...world.players, ...world.enemies]) {
     body.prevX = body.x;
     body.prevY = body.y;
-  }
-  for (const player of world.players) {
-    player.prevFacingX = player.facingX;
-    player.prevFacingY = player.facingY;
   }
 }
 

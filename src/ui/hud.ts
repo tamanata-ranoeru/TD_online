@@ -1,6 +1,5 @@
 import { createFeed } from "./feed";
 import { button, element } from "./dom";
-import type { ViewMode } from "./input";
 import { createMatchHud, buildResult } from "./match-hud";
 import type { GameEvent, World } from "../sim";
 
@@ -23,7 +22,6 @@ export type HudState = {
   world: World | null;
   /** 今操作しているマーモット */
   myId: number;
-  view: ViewMode;
   /** 確認用の表示(?debug=1)。なければ null */
   debug: string | null;
 };
@@ -49,8 +47,9 @@ function roomFromUrl(): string {
 
 const HOW_TO_PLAY = [
   "夜明けまでに、3 匹で目標額を巣穴へ持ち帰ろう。奥ほど高い。死ぬと全部落とす",
-  "移動: WASD / 矢印キー ・ 見え方を変える: V ・ 操作する 1 匹を替える: Tab",
-  "司令席: 巣穴の中で E ・ 砲撃: クリック ・ 印: 右クリック",
+  "移動: WASD ・ 見回す: マウス(または左右の矢印キー)・ 操作する 1 匹を替える: Tab",
+  "心音が速いほど、取り立て屋が近い。どちらから来るかは、見回すか司令に聞こう",
+  "司令席: 巣穴の中で E ・ 砲撃: クリック ・ 印: 右クリック ・ 音を消す: M",
 ];
 
 /** タイトル・部屋・試合中の表示・結果・一時停止・切断の画面(DOM) */
@@ -152,7 +151,7 @@ export function createHud(root: HTMLElement, actions: HudActions): Hud {
       debug.hidden = state.debug === null;
       debug.textContent = state.debug ?? "";
       const isPlaying = screen === "playing" || screen === "paused";
-      match.update(isPlaying ? world : null, state.myId, state.view);
+      match.update(isPlaying ? world : null, state.myId);
       feed.update(isPlaying);
 
       if (screen === "title") {

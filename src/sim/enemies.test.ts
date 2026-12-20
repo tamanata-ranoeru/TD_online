@@ -8,7 +8,8 @@ import {
   quietWorld,
   run,
 } from "./test-helpers";
-import { canSee } from "./vision";
+import { tileCenter } from "./map";
+import { createWorld } from "./world";
 
 describe("取り立て屋", () => {
   it("一番お金を持っている人を追う", () => {
@@ -27,7 +28,7 @@ describe("取り立て屋", () => {
       place(world, 0, 900, 100, carried);
       const enemy = addCollector(world, 100, 100);
       run(world, 1);
-      return enemy.x - 100;
+      return distance(enemy, { x: 100, y: 100 });
     };
     expect(moved(100)).toBeCloseTo(3);
     expect(moved(200)).toBeCloseTo(4);
@@ -56,7 +57,7 @@ describe("取り立て屋", () => {
     const enemy = addCollector(world, 500, 400);
     for (let i = 0; i < 60; i++) {
       run(world, 1);
-      expect(distance(enemy, world.config.map.nest)).toBeGreaterThan(38);
+      expect(distance(enemy, world.map.nest)).toBeGreaterThan(38);
     }
     // 回り込んで反対側へ出る
     expect(enemy.y).toBeGreaterThan(500);
@@ -78,18 +79,23 @@ describe("ニセ金袋", () => {
   });
 });
 
-describe("視界", () => {
-  it("向いている扇形と、すぐ周りと、巣穴だけが見える", () => {
-    const world = quietWorld(1, (config) => {
-      config.vision = { range: 100, halfAngle: Math.PI / 4, nearRadius: 20 };
-    });
-    const viewer = place(world, 0, 200, 200);
-    Object.assign(viewer, { facingX: 1, facingY: 0 });
-    expect(canSee(world, viewer, { x: 290, y: 200 })).toBe(true);
-    expect(canSee(world, viewer, { x: 310, y: 200 })).toBe(false);
-    expect(canSee(world, viewer, { x: 200, y: 250 })).toBe(false);
-    expect(canSee(world, viewer, { x: 150, y: 200 })).toBe(false);
-    expect(canSee(world, viewer, { x: 185, y: 200 })).toBe(true);
-    expect(canSee(world, viewer, { x: 500, y: 500 })).toBe(true);
+describe("本番の迷路", () => {
+  it("取り立て屋は道をたどって、持っている人に必ず追いつく", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const world = createWorld(seed, 1, { role: "solo", localIds: [0] });
+      world.enemies = [];
+      world.arrivals = [];
+      const deepest = world.map.depths.indexOf(Math.max(...world.map.depths));
+      const spot = tileCenter(world.map, deepest);
+      place(world, 0, spot.x, spot.y, 100);
+      const { nest } = world.map;
+      addCollector(world, nest.x + nest.radius + 15, nest.y);
+      let ticks = 0;
+      while (playerOf(world, 0).status.kind === "outside" && ticks < 1500) {
+        run(world, 1);
+        ticks += 1;
+      }
+      expect(playerOf(world, 0).status.kind).toBe("dead");
+    }
   });
 });

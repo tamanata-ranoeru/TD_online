@@ -3,18 +3,17 @@ import { SCREEN_WIDTH } from "../data";
 import type { GameEvent, Point, World } from "../sim";
 import { commanderPointAt, createCommanderView } from "./commander";
 import { createEffects } from "./effects";
-import { createFirstPersonView } from "./first-person";
-import { createTopDownView } from "./top-down";
+import { createThirdPersonView } from "./third-person";
 
 export type Scene = {
   /**
-   * viewerId の人の画面を描く。司令席にいればマップ全体、外なら view の見え方。
+   * viewerId の人の画面を描く。司令席にいれば地図、外なら三人称。yaw はカメラの向き。
    * alpha は、前の tick から今の tick までのどこを描くか(0〜1)
    */
   draw(
     world: World,
     viewerId: number,
-    view: "topDown" | "firstPerson",
+    yaw: number,
     alpha: number,
     elapsedSeconds: number,
   ): void;
@@ -28,8 +27,7 @@ export type Scene = {
 /** sim の世界を読んで描く。世界は書き換えない。試作の絵は四角と丸だけ(docs/specs/mvp.md) */
 export function createScene(app: Application): Scene {
   const views = {
-    topDown: createTopDownView(),
-    firstPerson: createFirstPersonView(),
+    thirdPerson: createThirdPersonView(),
     commander: createCommanderView(),
   };
   for (const { layer } of Object.values(views)) {
@@ -45,15 +43,16 @@ export function createScene(app: Application): Scene {
     reset() {
       effects.clear();
     },
-    draw(world, viewerId, view, alpha, elapsedSeconds) {
+    draw(world, viewerId, yaw, alpha, elapsedSeconds) {
       const viewer = world.players.find((p) => p.id === viewerId);
       if (viewer === undefined) return;
-      const shown = viewer.status.kind === "seated" ? "commander" : view;
+      const shown =
+        viewer.status.kind === "seated" ? "commander" : "thirdPerson";
       for (const [name, { layer }] of Object.entries(views)) {
         layer.visible = name === shown;
       }
       const list = effects.advance(elapsedSeconds);
-      views[shown].draw({ world, viewer, alpha, effects: list });
+      views[shown].draw({ world, viewer, yaw, alpha, effects: list });
     },
     mapPointAt(world, clientX, clientY) {
       const rect = app.canvas.getBoundingClientRect();
