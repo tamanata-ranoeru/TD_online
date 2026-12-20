@@ -31,9 +31,14 @@ export function movePlayer(
     player.facingX = input.moveX / length;
     player.facingY = input.moveY / length;
   }
+  if (input.heading !== undefined) {
+    player.headingX = input.heading.x;
+    player.headingY = input.heading.y;
+  } else if (length > 0) {
+    player.headingX = input.moveX / length;
+    player.headingY = input.moveY / length;
+  }
   if (length === 0) return;
-  player.headingX = input.moveX / length;
-  player.headingY = input.moveY / length;
   // 斜めに動いても速くならないようにする
   const speed = (world.config.player.speed * Math.min(1, length)) / length;
   moveBody(

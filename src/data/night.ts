@@ -3,7 +3,7 @@ import { seconds } from "./game-config";
 /** 1 夜。目標額は、マーモット 3 匹で遊ぶときの額 */
 export const NIGHT = {
   durationTicks: seconds(180),
-  target: 1000,
+  target: 500,
 };
 
 /**

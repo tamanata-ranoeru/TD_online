@@ -1,6 +1,13 @@
 import { Container, Graphics } from "pixi.js";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
-import { canSee, distance, type Player, type Point, type World } from "../sim";
+import {
+  canSee,
+  distance,
+  isInNest,
+  type Player,
+  type Point,
+  type World,
+} from "../sim";
 import {
   HORIZON,
   createCamera,
@@ -28,6 +35,9 @@ const SPECKLE_SPACING = 17;
 const NEST_POSTS = 14;
 /** 真っ暗な所でも、壁の形だけはかすかにわかる明るさ */
 const DARKEST = 0.07;
+
+/** 巣穴の方向の目印の濃さ。迷わない程度に、うっすら */
+const HOME_ALPHA = 0.1;
 
 /** 明かりに照らされている強さ(0〜1)。見た目だけなので、壁で遮られるかは見ない */
 function lampLight(world: World, at: Point): number {
@@ -185,9 +195,17 @@ export function createThirdPersonView() {
       /** 体・背中の袋・目を、それぞれの場所に置く。向きによって袋か顔が手前に来る */
       const addMarmot = (player: Player): void => {
         const at = bodyAt(player, alpha);
+        let heading = { x: player.headingX, y: player.headingY };
+        if (player.id === viewer.id) {
+          // tick ごとに変わる向きで描くとがたつくので、自分の体は滑らかに回るカメラに合わせる
+          const { ahead } = camera;
+          const isBehind = heading.x * ahead.x + heading.y * ahead.y < 0;
+          const sign = isBehind ? -1 : 1;
+          heading = { x: ahead.x * sign, y: ahead.y * sign };
+        }
         const front = (far: number): Point => ({
-          x: at.x + player.headingX * far,
-          y: at.y + player.headingY * far,
+          x: at.x + heading.x * far,
+          y: at.y + heading.y * far,
         });
         const color = playerColor(player.id);
         add(at, (p, light) => {
@@ -244,6 +262,22 @@ export function createThirdPersonView() {
 
       boards.sort((a, b) => b.depth - a.depth);
       for (const board of boards) board.draw();
+
+      // 巣穴の方向だけを、壁越しにうっすら見せる。道と遠さは教えない
+      if (!isInNest(world, viewer)) {
+        const { x, side } = camera.bearing(world.map.nest);
+        if (side === 0) {
+          for (const width of [22, 12, 4]) {
+            g.rect(x - width / 2, 0, width, HORIZON);
+            g.fill({ color: COLORS.light, alpha: HOME_ALPHA });
+          }
+        } else {
+          const tip = x - side * 5;
+          const back = tip - side * 8;
+          g.poly([tip, HORIZON, back, HORIZON - 8, back, HORIZON + 8]);
+          g.fill({ color: COLORS.light, alpha: HOME_ALPHA * 4 });
+        }
+      }
 
       // 司令の印は、壁越しでも見える光の柱
       for (const mark of world.marks) {

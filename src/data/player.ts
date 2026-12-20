@@ -25,8 +25,8 @@ export const CAMERA = {
   /** マーモットの後ろへの距離と、地面からの高さ */
   distance: 62,
   height: 27,
-  /** マウスを 1 ピクセル動かしたときに回る角度(ラジアン) */
-  mouseSensitivity: 0.0032,
-  /** 矢印キーで回る速さ(1 秒あたりのラジアン) */
-  keyTurnSpeed: 2.8,
+  /** A・D で向きを変える速さ(1 秒あたりのラジアン) */
+  turnSpeed: 2.8,
+  /** 押し始めてから、その速さになるまでの秒数 */
+  turnEaseSeconds: 0.15,
 };

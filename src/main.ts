@@ -286,18 +286,17 @@ const debugText = (): string | null => {
   return lines.join("\n");
 };
 
-/** 外にいる間だけマウスで見回す。操作する 1 匹が替わったら、その向きに合わせる */
+/** 外にいる間だけ向きを変えられる。操作する 1 匹が替わったら、その向きに合わせる */
 const updateCamera = (current: World | null, elapsedSeconds: number): void => {
   const me = current === null ? undefined : findPlayer(current, myId);
   const isOutside = screen === "playing" && me?.status.kind === "outside";
   const isOver = current !== null && current.phase.kind !== "night";
   const isLooking = isOutside && !isOver;
   if (isLooking && lookingId !== myId) {
-    input.lookAt({ x: me.facingX, y: me.facingY });
+    input.lookAt({ x: me.headingX, y: me.headingY });
   }
   lookingId = isLooking ? myId : null;
-  input.setLooking(isLooking);
-  input.update(elapsedSeconds);
+  if (isLooking) input.update(elapsedSeconds);
   const isCalm = current === null || me === undefined || !isLooking;
   heartbeat.update(isCalm ? 0 : heartbeatLevel(current, me), elapsedSeconds);
 };

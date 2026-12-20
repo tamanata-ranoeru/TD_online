@@ -40,6 +40,16 @@ export function createCamera(target: Point, yaw: number) {
   };
   return {
     ahead,
+    /** 目印を出す画面の横の位置。画面の外なら、近いほうの端と向き(-1 が左、1 が右) */
+    bearing(at: Point): { x: number; side: -1 | 0 | 1 } {
+      const dx = at.x - eye.x;
+      const dy = at.y - eye.y;
+      const depth = dx * ahead.x + dy * ahead.y;
+      const lateral = dx * right.x + dy * right.y;
+      const x = SCREEN_WIDTH / 2 + (lateral * FOCAL) / Math.max(depth, 1);
+      if (depth > 0 && x >= 0 && x <= SCREEN_WIDTH) return { x, side: 0 };
+      return lateral < 0 ? { x: 0, side: -1 } : { x: SCREEN_WIDTH, side: 1 };
+    },
     project(at: Point): Projected | null {
       const dx = at.x - eye.x;
       const dy = at.y - eye.y;
@@ -62,12 +72,22 @@ export function createCamera(target: Point, yaw: number) {
         y: ahead.y + right.y * lateral,
       };
       const length = Math.hypot(ray.x, ray.y);
-      const start = {
-        x: eye.x + ray.x * CUT_DEPTH,
-        y: eye.y + ray.y * CUT_DEPTH,
-      };
+      const pointAt = (depth: number): Point => ({
+        x: eye.x + ray.x * depth,
+        y: eye.y + ray.y * depth,
+      });
+      // 壁を背にすると、切り取った先もまだ壁の中になる。マーモットに届くまでに壁を抜けるなら、
+      // そこから先を見せる。そうしないと、後ろの壁が自分を隠してしまう
+      let startDepth = CUT_DEPTH;
+      while (
+        startDepth < CAMERA.distance &&
+        isWallAt(world.map, pointAt(startDepth).x, pointAt(startDepth).y)
+      ) {
+        startDepth += 1;
+      }
+      const start = pointAt(startDepth);
       if (isWallAt(world.map, start.x, start.y)) {
-        return { depth: CUT_DEPTH, at: start, isSideFace: false };
+        return { depth: CUT_DEPTH, at: pointAt(CUT_DEPTH), isSideFace: false };
       }
       const unit = { x: ray.x / length, y: ray.y / length };
       const far = castRay(world.map, start, unit, MAX_WALL_DEPTH);
@@ -76,7 +96,7 @@ export function createCamera(target: Point, yaw: number) {
       const toLine = (value: number): number =>
         Math.abs(value / tileSize - Math.round(value / tileSize));
       return {
-        depth: CUT_DEPTH + far / length,
+        depth: startDepth + far / length,
         at,
         isSideFace: toLine(at.x) < toLine(at.y),
       };

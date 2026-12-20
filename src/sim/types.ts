@@ -122,6 +122,8 @@ export type PlayerInput = {
   moveY: number;
   /** 見る向き(長さ 1)。なければ進む方向を見る */
   facing?: Point;
+  /** 体の向き(長さ 1)。なければ進む方向。後ずさりのときだけ進む方向と違う */
+  heading?: Point;
 };
 
 /** 押したときに 1 回だけ起きる操作 */

@@ -44,6 +44,15 @@ describe("移動", () => {
       headingY: 1,
     });
   });
+
+  it("体の向きを渡すと、止まったままでも後ずさりでも、その向きになる", () => {
+    const world = solo();
+    const heading = { x: 1, y: 0 };
+    step(world, [{ moveX: 0, moveY: 0, heading }]);
+    expect(playerOf(world, 0)).toMatchObject({ x: 500, headingX: 1 });
+    step(world, [{ moveX: -1, moveY: 0, heading }]);
+    expect(playerOf(world, 0)).toMatchObject({ x: 495, headingX: 1 });
+  });
 });
 
 describe("ほかの画面のプレイヤー", () => {
