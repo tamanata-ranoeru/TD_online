@@ -18,8 +18,8 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 | 対象 | 書き方 | 例 |
 |---|---|---|
-| 変数・関数・メソッド | camelCase | `spawnEnemy`, `carriedMoney` |
-| クラス・型・interface・enum | PascalCase | `Player`, `EnemyState` |
+| 変数・関数・メソッド | camelCase | `dealWeapons`, `attackCount` |
+| クラス・型・interface・enum | PascalCase | `Player`, `WeaponKind` |
 | 定数(モジュール直下の変わらない値) | UPPER_SNAKE_CASE | `MAX_PLAYERS`, `TICK_RATE` |
 | ファイル | kebab-case | `enemy-spawner.ts` |
 | 真偽値 | `is` / `has` / `can` で始める | `isAlive`, `canAfford` |
@@ -37,9 +37,9 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
   ```ts
   type GameEvent =
-    | { kind: "enemyRepelled"; enemyId: number; tick: number }
-    | { kind: "moneyPicked"; moneyId: number; playerId: PlayerId; tick: number }
-    | { kind: "playerDied"; playerId: PlayerId; x: number; y: number; tick: number };
+    | { kind: "hit"; attackerId: PlayerId; targetId: PlayerId; pushX: number; pushY: number; tick: number }
+    | { kind: "eliminated"; playerId: PlayerId; reason: "attack" | "outOfCircle"; tick: number }
+    | { kind: "circleChosen"; size: "large" | "medium" | "small"; insideIds: PlayerId[]; tick: number };
   ```
 
 - `enum` は使わず、文字列リテラルの共用体か `as const` のオブジェクトにする
@@ -76,7 +76,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 数値をコードに直接書かない
 
-- 調整しうる数値(速さ・時間・額・値段・範囲など)は `src/data/` に置き、名前を付けて使う
+- 調整しうる数値(速さ・時間・武器の性能・円の大きさ・得点など)は `src/data/` に置き、名前を付けて使う
 - コードに直接書いてよいのは、0・1 や配列の添字のように意味が自明なものだけ
 
 ### 通信
@@ -84,8 +84,8 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 - 送るメッセージは判別共用体で定義し、1 か所(`src/net/messages.ts`)にまとめる
 - 送るメッセージは `docs/NETWORK.md` の一覧に従う。一覧にないものを足すときは、先に一覧を直す
 - 誰が決めるかは `docs/ARCHITECTURE.md` に従う
-  - 本人が決めるもの(位置・自分が死んだか)は、ホストは確かめずにそのまま受け入れる
-  - ホストが決めるもの(お金・扉・砲撃・ヤバい敵・買い物)は、ホストが取り合いや使える額を確かめる。これはルールどおりに決めるためで、チート対策ではない
+  - 本人が決めるもの(自分の位置)は、ホストは確かめずにそのまま受け入れる
+  - ホストが決めるもの(武器・当たり判定・円の中にいたか・得点)は、ホストが判定する。これはルールどおりに決めるためで、チート対策ではない
 - チートは防がない。友達同士で遊ぶ前提なので、不正な報告を見つける仕組みは作らない
 
 ## テスト
