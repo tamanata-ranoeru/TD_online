@@ -18,9 +18,8 @@ export type PlayerInput = {
   attackCount: number;
 };
 
-/** 出ている最中の攻撃(武器か体当たり) */
+/** 出ている最中の武器の攻撃 */
 export type Attack = {
-  kind: "weapon" | "push";
   /** 判定が残る残りの tick。ボタンを押している間だけの武器では使わない */
   ticksLeft: number;
   dirX: number;
@@ -48,7 +47,7 @@ export type Player = {
   hp: number;
   role: Role;
   /** このラウンドで負けたか。理由も持つ */
-  out: "attack" | "outOfCircle" | null;
+  out: "attack" | null;
   score: number;
   /** 最後に受け取った攻撃の通し番号 */
   lastAttackCount: number;
@@ -81,7 +80,7 @@ export type GameEvent =
   | {
       kind: "eliminated";
       playerId: number;
-      reason: "attack" | "outOfCircle";
+      reason: "attack";
     }
   | { kind: "circleChosen"; size: CircleSize; fighterIds: number[] }
   | { kind: "weaponAdded" }

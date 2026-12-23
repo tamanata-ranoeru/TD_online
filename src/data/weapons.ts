@@ -9,7 +9,7 @@ export const WEAPON_KINDS = [
 
 export type WeaponKind = (typeof WEAPON_KINDS)[number];
 
-/** 攻撃(武器と体当たり)の性能 */
+/** 武器の攻撃の性能 */
 export type AttackSpec = {
   /** 1 回当たったときに減る体力 */
   damage: number;
@@ -96,29 +96,11 @@ export const WEAPONS: Record<WeaponKind, WeaponSpec> = {
   },
 };
 
-/** 位置取りの間の体当たり。体力は減らさず、押すだけ */
-export const PUSH: AttackSpec = {
-  damage: 0,
-  reach: 10,
-  halfAngle: degrees(60),
-  activeTicks: seconds(0.2),
-  isHeld: false,
-  followsFacing: false,
-  hitsPerTarget: 1,
-  hitIntervalTicks: 0,
-  cooldownTicks: seconds(1.5),
-  knockback: 6,
-};
-
-/** 最初の山札。人数より多く入れる */
-const INITIAL_DECK: WeaponKind[] = [
-  "sword",
-  "spear",
-  "spear",
-  "flamethrower",
-  "shamoji",
-  "shamoji",
-];
+/**
+ * 最初の山札。人数より多く入れる。
+ * 4 種類を 1 枚ずつだと、4 人のとき他人の武器から自分の武器が分かってしまうので、2 枚ずつにする
+ */
+const INITIAL_DECK: WeaponKind[] = WEAPON_KINDS.flatMap((kind) => [kind, kind]);
 
 export const DECK = {
   initial: INITIAL_DECK,

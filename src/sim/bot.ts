@@ -60,17 +60,7 @@ export function createBot(id: number, seed: number): Bot {
       if (world.phase.kind === "positioning") {
         if (targetRound !== world.round) pickTarget(world);
         const move = toward(player, target);
-        const isNear =
-          nearest !== null &&
-          distance(player, nearest) <
-            world.config.push.reach + radius * 2 + world.config.aim.extraRange;
-        const wantsPush = isNear && rng.next() < world.config.bot.pushChance;
-        return {
-          moveX: move.x,
-          moveY: move.y,
-          isAttackHeld: wantsPush,
-          attackCount: player.lastAttackCount + (wantsPush ? 1 : 0),
-        };
+        return { ...still(player), moveX: move.x, moveY: move.y };
       }
 
       const phase = world.phase;

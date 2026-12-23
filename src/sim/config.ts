@@ -1,14 +1,4 @@
-import {
-  AIM,
-  ARENA,
-  BOT,
-  DECK,
-  PLAYER,
-  PUSH,
-  ROUND,
-  SCORE,
-  WEAPONS,
-} from "../data";
+import { AIM, ARENA, BOT, DECK, PLAYER, ROUND, SCORE, WEAPONS } from "../data";
 
 const DEFAULT_CONFIG = {
   player: PLAYER,
@@ -17,7 +7,6 @@ const DEFAULT_CONFIG = {
   round: ROUND,
   score: SCORE,
   weapons: WEAPONS,
-  push: PUSH,
   deck: DECK,
   bot: BOT,
 };

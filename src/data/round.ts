@@ -2,13 +2,13 @@ import { perSecond, seconds } from "./game-config";
 
 /** ラウンドの時間(docs/specs/rules.md の「1 ラウンドの流れ」) */
 export const ROUND = {
-  positioningTicks: seconds(10),
+  positioningTicks: seconds(30),
   /** 円の発表と武器の公開を見せる時間。この間は誰も動けない */
   revealTicks: seconds(2.5),
   /** 戦闘が始まってから、円が縮み始めるまで */
   shrinkStartTicks: seconds(15),
   shrinkSpeed: perSecond(5),
-  /** 円はこれより小さくならない */
+  /** 円(フェンス)はこれより小さくならない */
   minRadius: 12,
   /** 戦闘の打ち切り。残った人のうち体力の多い人が勝つ */
   combatMaxTicks: seconds(40),

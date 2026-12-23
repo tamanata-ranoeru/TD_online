@@ -15,6 +15,7 @@ export function testWorld(
   config.arena = {
     center: { x: 200, y: 200 },
     radius: { small: 20, medium: 50, large: 100 },
+    choices: ["small", "medium", "large"],
     startRadius: 150,
     margin: 0,
     width: 400,

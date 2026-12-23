@@ -165,8 +165,8 @@ describe("攻撃の判定", () => {
   });
 });
 
-describe("体当たり", () => {
-  it("位置取りの間は、ボタンで体当たりになり、体力は減らずに押す", () => {
+describe("位置取り", () => {
+  it("位置取りの間は、ボタンを押しても攻撃は出ず、誰も押されない", () => {
     const world = testWorld(2);
     const [a, b] = [playerOf(world, 0), playerOf(world, 1)];
     a.x = a.prevX = 100;
@@ -176,19 +176,8 @@ describe("体当たり", () => {
     a.facingX = 1;
     a.facingY = 0;
     stepWith(world, press);
+    expect(a.attack).toBeNull();
+    expect(b.vx).toBe(0);
     expect(b.hp).toBe(world.config.player.maxHp);
-    expect(b.vx).toBeGreaterThan(0);
-  });
-
-  it("体当たりは連発できない", () => {
-    const world = testWorld(2, (config) => {
-      config.push = { ...config.push, activeTicks: 1, cooldownTicks: 10 };
-    });
-    const a = playerOf(world, 0);
-    stepWith(world, press);
-    stepWith(world, idle);
-    expect(a.attack).toBeNull();
-    stepWith(world, press);
-    expect(a.attack).toBeNull();
   });
 });

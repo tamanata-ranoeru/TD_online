@@ -11,7 +11,7 @@ export const PLAYER = {
   friction: 0.82,
 };
 
-/** 攻撃と体当たりの向きの自動補正(docs/specs/rules.md の「操作」) */
+/** 攻撃の向きの自動補正(docs/specs/rules.md の「操作」) */
 export const AIM = {
   /** 向いている方向から、この角度(片側)までにいる相手へ向きを直す */
   halfAngle: (35 * Math.PI) / 180,

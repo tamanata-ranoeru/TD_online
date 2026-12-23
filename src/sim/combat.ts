@@ -1,6 +1,6 @@
 import type { AttackSpec } from "../data";
 import { angleBetween, directionTo, distance, isInSector } from "./geometry";
-import type { Attack, Player, PlayerInput, World } from "./types";
+import type { Player, PlayerInput, World } from "./types";
 
 /** この phase で、この人が動いたり攻撃したりできるか */
 export function canAct(world: World, player: Player): boolean {
@@ -14,16 +14,9 @@ export function canAct(world: World, player: Player): boolean {
   }
 }
 
-/** 位置取りの間は体当たり、戦闘中は武器 */
-export function specOf(
-  world: World,
-  player: Player,
-  attack: Attack,
-): AttackSpec {
-  return attack.kind === "push"
-    ? world.config.push
-    : world.config.weapons[player.weapon];
-}
+/** その人の武器の性能 */
+export const specOf = (world: World, player: Player): AttackSpec =>
+  world.config.weapons[player.weapon];
 
 /** 攻撃が当たりうる相手 */
 export function opponentsOf(world: World, player: Player): Player[] {
@@ -61,7 +54,7 @@ function aimDirection(
   return best === null ? facing : directionTo(player, best);
 }
 
-/** 入力を見て、攻撃を始める・続ける・やめる */
+/** 入力を見て、攻撃を始める・続ける・やめる。攻撃できるのは戦闘中だけ */
 export function updateAttack(
   world: World,
   player: Player,
@@ -69,12 +62,12 @@ export function updateAttack(
 ): void {
   const isNewPress = input.attackCount !== player.lastAttackCount;
   player.lastAttackCount = input.attackCount;
+  if (world.phase.kind !== "combat") return;
   if (player.cooldown > 0) player.cooldown--;
 
-  const kind = world.phase.kind === "combat" ? "weapon" : "push";
+  const spec = specOf(world, player);
   const current = player.attack;
   if (current !== null) {
-    const spec = specOf(world, player, current);
     const isOver = spec.isHeld ? !input.isAttackHeld : --current.ticksLeft <= 0;
     if (isOver) {
       player.attack = null;
@@ -87,15 +80,12 @@ export function updateAttack(
   }
 
   if (player.cooldown > 0) return;
-  const spec =
-    kind === "push" ? world.config.push : world.config.weapons[player.weapon];
   const wantsAttack = isNewPress || (spec.isHeld && input.isAttackHeld);
   if (!wantsAttack) return;
   const dir = aimDirection(world, player, spec);
   player.facingX = dir.x;
   player.facingY = dir.y;
   player.attack = {
-    kind,
     ticksLeft: spec.activeTicks,
     dirX: dir.x,
     dirY: dir.y,
@@ -109,7 +99,7 @@ export function resolveHits(world: World): void {
   for (const attacker of world.players) {
     const attack = attacker.attack;
     if (attack === null || !canAct(world, attacker)) continue;
-    const spec = specOf(world, attacker, attack);
+    const spec = specOf(world, attacker);
     const direction = { x: attack.dirX, y: attack.dirY };
     for (const target of opponentsOf(world, attacker)) {
       const body = { x: target.x, y: target.y, radius };

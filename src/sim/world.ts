@@ -7,6 +7,7 @@ import {
   beginCombat,
   chooseCircle,
   chooseWeapon,
+  keepFightersInside,
   startRound,
   updateCombat,
 } from "./round";
@@ -130,4 +131,5 @@ function act(world: World, inputs: readonly PlayerInput[]): void {
       if (a !== undefined && b !== undefined) separate(a, b, radius);
     }
   }
+  keepFightersInside(world);
 }

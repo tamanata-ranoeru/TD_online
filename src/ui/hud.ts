@@ -35,8 +35,8 @@ const names = (world: World, ids: readonly number[]): string =>
 
 const HOW_TO_PLAY = [
   "自分の武器だけ見えない。他人の武器は見える",
-  "時間切れで大・中・小のどれかの円が選ばれ、その中にいた人が戦う",
-  "移動: WASD・矢印 ・ 体当たり/攻撃: Space・J ・ 操作するキャラを替える: Tab",
+  "時間切れで円の中にいた人が戦う。戦闘中は円にフェンスが立ち、外へは出られない",
+  "移動: WASD・矢印 ・ 攻撃(戦闘中): Space・J ・ 操作するキャラを替える: Tab",
 ];
 
 /** 上の表示(ラウンドと残り時間) */
@@ -45,7 +45,7 @@ function topText(world: World): string {
   const round = `ラウンド ${String(world.round)}`;
   switch (phase.kind) {
     case "positioning":
-      return `${round}  位置取り 残り ${secondsOf(phase.ticksLeft)} 秒  円の広さは時間切れで決まる`;
+      return `${round}  位置取り 残り ${secondsOf(phase.ticksLeft)} 秒  時間切れで円の中にいた人が戦う`;
     case "reveal":
       return `${round}  ${CIRCLE_NAMES[phase.size]}の円`;
     case "combat":

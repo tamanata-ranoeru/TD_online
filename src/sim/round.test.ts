@@ -1,7 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { distance } from "./geometry";
 import { chooseWeapon, circleRadius } from "./round";
-import { playerOf, startCombat, testWorld, wait } from "./test-helpers";
-import type { World } from "./types";
+import { idle, playerOf, startCombat, testWorld, wait } from "./test-helpers";
+import type { PlayerInput, World } from "./types";
+import { step } from "./world";
 
 /** 位置取りの時間切れまで進める。その前に全員を置き直す */
 function endPositioning(
@@ -56,6 +58,24 @@ describe("円の発表", () => {
     expect(playerOf(world, 0).role).toBe(isInside ? "fighter" : "bystander");
   });
 
+  it("選ばれうる円の中からだけ選ばれる", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const world = testWorld(
+        2,
+        (config) => {
+          config.arena.choices = ["large"];
+        },
+        seed,
+      );
+      endPositioning(world, [
+        { dx: 90, dy: 0 },
+        { dx: 0, dy: 0 },
+      ]);
+      expect(world.phase).toMatchObject({ kind: "reveal", size: "large" });
+      expect(playerOf(world, 0).role).toBe("fighter");
+    }
+  });
+
   it("円の中が 1 人だけなら、その人の不戦勝になり、得点表どおりに点が入る", () => {
     const world = testWorld(2);
     endPositioning(world, [
@@ -95,7 +115,7 @@ describe("戦闘の決着と得点", () => {
     expect(world.players.map((p) => p.score)).toEqual([2, -1, -1, 0]);
   });
 
-  it("戦闘中に円の外に出たら負ける", () => {
+  it("戦闘中は円の縁のフェンスで止まり、外へは出られない(負けにもならない)", () => {
     const world = testWorld(3);
     startCombat(
       world,
@@ -106,10 +126,37 @@ describe("戦闘の決着と得点", () => {
       ],
       40,
     );
-    playerOf(world, 1).x += 20;
-    wait(world, 1);
-    expect(playerOf(world, 1).out).toBe("outOfCircle");
-    expect(playerOf(world, 2).out).toBeNull();
+    const runner = playerOf(world, 1);
+    runner.vx = 50;
+    const inputs = (): PlayerInput[] =>
+      world.players.map((p) =>
+        p.id === 1 ? { ...idle(p), moveX: 1 } : idle(p),
+      );
+    for (let i = 0; i < 30; i++) step(world, inputs());
+    const { center } = world.config.arena;
+    const limit = 40 - world.config.player.radius;
+    expect(distance(runner, center)).toBeCloseTo(limit);
+    expect(runner.out).toBeNull();
+    expect(world.phase.kind).toBe("combat");
+  });
+
+  it("縮んだフェンスは、戦う人を内側へ押す", () => {
+    const world = testWorld(2, (config) => {
+      config.round.shrinkStartTicks = 0;
+      config.round.shrinkSpeed = 10;
+      config.round.minRadius = 30;
+    });
+    startCombat(world, [
+      { id: 0, dx: -80, dy: 0 },
+      { id: 1, dx: 80, dy: 0 },
+    ]);
+    wait(world, 20);
+    const { center } = world.config.arena;
+    const limit = 30 - world.config.player.radius;
+    for (const player of world.players) {
+      expect(distance(player, center)).toBeLessThanOrEqual(limit + 1e-9);
+      expect(player.out).toBeNull();
+    }
   });
 
   it("円は決まった時間を過ぎると縮み、最小より小さくならない", () => {

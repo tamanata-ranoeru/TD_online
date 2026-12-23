@@ -7,7 +7,13 @@ const OUT_COLOR = 0x5a5a64;
 const RING_COLOR = 0xc8d2e6;
 const CHOSEN_COLOR = 0xf07850;
 const WEAPON_COLOR = 0xffb43c;
-const PUSH_COLOR = 0xffffff;
+const FENCE_COLOR = 0xb4a078;
+const FENCE_TOP_COLOR = 0xe6d2a0;
+/** フェンスの高さ(画面上で上へずらす量)と、杭の数 */
+const FENCE_HEIGHT = 6;
+const FENCE_POSTS = 48;
+/** 発表の時間のうち、フェンスがせり上がるのにかける割合 */
+const FENCE_RISE_PART = 0.6;
 /** 当たったときの光が消えるまで */
 const SPARK_SECONDS = 0.25;
 
@@ -46,11 +52,39 @@ export function createScene(app: Application): Scene {
     return text;
   };
 
+  /**
+   * 円の縁のフェンス。height は 0〜1 で、せり上がる途中を表す。
+   * 見下ろしなので、上の縁を画面の上へずらして高さに見せる
+   */
+  const drawFence = (
+    cx: number,
+    cy: number,
+    r: number,
+    height: number,
+  ): void => {
+    const lift = FENCE_HEIGHT * height;
+    graphics.circle(cx, cy, r).stroke({ width: 1, color: FENCE_COLOR });
+    if (lift <= 0) return;
+    for (let i = 0; i < FENCE_POSTS; i++) {
+      const angle = (i * Math.PI * 2) / FENCE_POSTS;
+      const x = cx + Math.cos(angle) * r;
+      const y = cy + Math.sin(angle) * r;
+      graphics
+        .moveTo(x, y)
+        .lineTo(x, y - lift)
+        .stroke({ width: 1, color: FENCE_COLOR });
+    }
+    graphics
+      .circle(cx, cy - lift, r)
+      .stroke({ width: 1, color: FENCE_TOP_COLOR });
+  };
+
   const drawCircles = (world: World): void => {
-    const { center, radius } = world.config.arena;
+    const { center, radius, choices } = world.config.arena;
     const phase = world.phase;
     if (phase.kind === "positioning") {
-      for (const r of [radius.large, radius.medium, radius.small]) {
+      for (const size of choices) {
+        const r = radius[size];
         graphics.circle(center.x, center.y, r).stroke({
           width: 1,
           color: RING_COLOR,
@@ -73,6 +107,20 @@ export function createScene(app: Application): Scene {
       .circle(center.x, center.y, r)
       .fill({ color: CHOSEN_COLOR, alpha: 0.15 })
       .stroke({ width: 1, color: CHOSEN_COLOR, alpha: 0.9 });
+    // 戦闘になるとき(戦う人が 2 人以上)だけ、円の縁にフェンスが立つ
+    const fighterCount = world.players.filter(
+      (player) => player.role === "fighter",
+    ).length;
+    if (fighterCount < 2) return;
+    const risen =
+      phase.kind === "reveal"
+        ? Math.min(
+            1,
+            (1 - phase.ticksLeft / world.config.round.revealTicks) /
+              FENCE_RISE_PART,
+          )
+        : 1;
+    drawFence(center.x, center.y, r, risen);
   };
 
   const drawAttack = (
@@ -83,10 +131,7 @@ export function createScene(app: Application): Scene {
   ): void => {
     const attack = player.attack;
     if (attack === null) return;
-    const spec =
-      attack.kind === "push"
-        ? world.config.push
-        : world.config.weapons[player.weapon];
+    const spec = world.config.weapons[player.weapon];
     const reach = spec.reach + world.config.player.radius;
     const angle = Math.atan2(attack.dirY, attack.dirX);
     graphics
@@ -94,7 +139,7 @@ export function createScene(app: Application): Scene {
       .arc(x, y, reach, angle - spec.halfAngle, angle + spec.halfAngle)
       .lineTo(x, y)
       .fill({
-        color: attack.kind === "push" ? PUSH_COLOR : WEAPON_COLOR,
+        color: WEAPON_COLOR,
         alpha: 0.35,
       });
   };

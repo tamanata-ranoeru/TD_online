@@ -11,7 +11,6 @@ export { AIM, PLAYER, SOLO_PLAYERS } from "./player";
 export { ROUND, SCORE } from "./round";
 export {
   DECK,
-  PUSH,
   WEAPONS,
   WEAPON_KINDS,
   type AttackSpec,

@@ -1,4 +1,3 @@
-import { CIRCLE_SIZES } from "../data";
 import { deal, weaponCandidates } from "./deck";
 import { distance } from "./geometry";
 import type { CircleSize, Player, World } from "./types";
@@ -40,10 +39,10 @@ export function startRound(world: World): void {
   world.events.push({ kind: "roundStarted", round: world.round });
 }
 
-/** 時間切れ。円の広さをランダムに決め、中にいた人を戦う人にする */
+/** 時間切れ。選ばれうる円からランダムに 1 つ決め、中にいた人を戦う人にする */
 export function chooseCircle(world: World): void {
-  const size =
-    CIRCLE_SIZES[world.rng.nextInt(0, CIRCLE_SIZES.length)] ?? "large";
+  const { choices } = world.config.arena;
+  const size = choices[world.rng.nextInt(0, choices.length)] ?? "large";
   const fighters = new Set(
     playersInside(world, circleRadius(world, size)).map((player) => player.id),
   );
@@ -78,27 +77,51 @@ export function beginCombat(world: World, size: CircleSize): void {
   };
 }
 
+/**
+ * 戦う人を円の中に閉じ込める。戦闘中は円の縁にフェンスが立っていて、外へは出られない。
+ * 体が丸ごとフェンスの内側に収まるようにし、外へ向かう勢いは消す
+ */
+export function keepFightersInside(world: World): void {
+  const phase = world.phase;
+  if (phase.kind !== "combat") return;
+  const { center } = world.config.arena;
+  const limit = Math.max(0, phase.radius - world.config.player.radius);
+  for (const player of fightersOf(world)) {
+    if (player.out !== null) continue;
+    const far = distance(player, center);
+    if (far <= limit || far === 0) continue;
+    const nx = (player.x - center.x) / far;
+    const ny = (player.y - center.y) / far;
+    player.x = center.x + nx * limit;
+    player.y = center.y + ny * limit;
+    const outward = player.vx * nx + player.vy * ny;
+    if (outward > 0) {
+      player.vx -= outward * nx;
+      player.vy -= outward * ny;
+    }
+  }
+}
+
 /** 戦闘中の円を縮め、負けた人を決め、決着したら結果へ進む */
 export function updateCombat(world: World): void {
   const phase = world.phase;
   if (phase.kind !== "combat") return;
-  const { round, arena } = world.config;
+  const { round } = world.config;
   phase.elapsed++;
   if (phase.elapsed > round.shrinkStartTicks) {
     phase.radius = Math.max(round.minRadius, phase.radius - round.shrinkSpeed);
   }
+  // 縮んだフェンスが、戦う人を内側へ押す
+  keepFightersInside(world);
   for (const player of fightersOf(world)) {
-    if (player.out !== null) continue;
-    const reason =
-      player.hp <= 0
-        ? "attack"
-        : distance(player, arena.center) > phase.radius
-          ? "outOfCircle"
-          : null;
-    if (reason === null) continue;
-    player.out = reason;
+    if (player.out !== null || player.hp > 0) continue;
+    player.out = "attack";
     player.attack = null;
-    world.events.push({ kind: "eliminated", playerId: player.id, reason });
+    world.events.push({
+      kind: "eliminated",
+      playerId: player.id,
+      reason: "attack",
+    });
   }
   const remaining = fightersOf(world).filter((player) => player.out === null);
   if (remaining.length <= 1) {
