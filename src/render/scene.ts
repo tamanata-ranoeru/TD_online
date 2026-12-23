@@ -1,79 +1,185 @@
-import type { Application } from "pixi.js";
-import { SCREEN_WIDTH } from "../data";
-import type { GameEvent, Point, World } from "../sim";
-import { commanderPointAt, createCommanderView } from "./commander";
-import { createEffects } from "./effects";
-import { createThirdPersonView } from "./third-person";
+import { Container, Graphics, Text, type Application } from "pixi.js";
+import { circleRadius, type GameEvent, type Player, type World } from "../sim";
+
+/** プレイヤーの色。ui の呼び名(赤・青・黄・緑)とそろえる */
+const PLAYER_COLORS = [0xe0503c, 0x3c78e0, 0xe0c83c, 0x3cb45a];
+const OUT_COLOR = 0x5a5a64;
+const RING_COLOR = 0xc8d2e6;
+const CHOSEN_COLOR = 0xf07850;
+const WEAPON_COLOR = 0xffb43c;
+const PUSH_COLOR = 0xffffff;
+/** 当たったときの光が消えるまで */
+const SPARK_SECONDS = 0.25;
 
 export type Scene = {
-  /**
-   * viewerId の人の画面を描く。司令なら地図と監視カメラ、外なら三人称。yaw はカメラの向き。
-   * alpha は、前の tick から今の tick までのどこを描くか(0〜1)
-   */
-  draw(
-    world: World,
-    viewerId: number,
-    yaw: number,
-    alpha: number,
-    elapsedSeconds: number,
-  ): void;
+  /** alpha: 前の tick と今の tick の間のどこを描くか(0〜1) */
+  draw(world: World, myId: number, alpha: number, elapsedSeconds: number): void;
   addEvents(events: readonly GameEvent[]): void;
-  /** 新しい試合の前に、残っている演出を消す */
   reset(): void;
-  /** 司令席で、この扉の監視カメラをしばらく映す */
-  watchDoor(tile: number): void;
-  /** 司令席の画面で押した場所の、マップの位置。マップの外なら null */
-  mapPointAt(world: World, clientX: number, clientY: number): Point | null;
 };
 
-/** sim の世界を読んで描く。世界は書き換えない。試作の絵は四角と丸だけ(docs/specs/mvp.md) */
+const colorOf = (id: number): number =>
+  PLAYER_COLORS[id % PLAYER_COLORS.length] ?? 0xffffff;
+
+/** 自分の武器は、公開されるまで「?」にする(docs/ARCHITECTURE.md の render) */
+const isRevealed = (world: World): boolean =>
+  world.phase.kind !== "positioning";
+
+/** 見下ろしの 2D で描く。試作なので四角と丸だけ(docs/specs/mvp.md) */
 export function createScene(app: Application): Scene {
-  const views = {
-    thirdPerson: createThirdPersonView(),
-    commander: createCommanderView(),
+  const graphics = new Graphics();
+  const labels = new Container();
+  app.stage.addChild(graphics, labels);
+  const texts: Text[] = [];
+  let sparks: { x: number; y: number; age: number }[] = [];
+
+  const textFor = (index: number): Text => {
+    const existing = texts[index];
+    if (existing !== undefined) return existing;
+    const text = new Text({
+      text: "",
+      style: { fontFamily: "monospace", fontSize: 8, fill: 0xffffff },
+    });
+    text.anchor.set(0.5, 1);
+    labels.addChild(text);
+    texts[index] = text;
+    return text;
   };
-  for (const { layer } of Object.values(views)) {
-    layer.visible = false;
-    app.stage.addChild(layer);
-  }
-  const effects = createEffects();
+
+  const drawCircles = (world: World): void => {
+    const { center, radius } = world.config.arena;
+    const phase = world.phase;
+    if (phase.kind === "positioning") {
+      for (const r of [radius.large, radius.medium, radius.small]) {
+        graphics.circle(center.x, center.y, r).stroke({
+          width: 1,
+          color: RING_COLOR,
+          alpha: 0.5,
+        });
+      }
+      return;
+    }
+    if (phase.kind === "matchOver") return;
+    const size =
+      phase.kind === "reveal" || phase.kind === "combat" ? phase.size : null;
+    const r =
+      phase.kind === "combat"
+        ? phase.radius
+        : size === null
+          ? null
+          : circleRadius(world, size);
+    if (r === null) return;
+    graphics
+      .circle(center.x, center.y, r)
+      .fill({ color: CHOSEN_COLOR, alpha: 0.15 })
+      .stroke({ width: 1, color: CHOSEN_COLOR, alpha: 0.9 });
+  };
+
+  const drawAttack = (
+    world: World,
+    player: Player,
+    x: number,
+    y: number,
+  ): void => {
+    const attack = player.attack;
+    if (attack === null) return;
+    const spec =
+      attack.kind === "push"
+        ? world.config.push
+        : world.config.weapons[player.weapon];
+    const reach = spec.reach + world.config.player.radius;
+    const angle = Math.atan2(attack.dirY, attack.dirX);
+    graphics
+      .moveTo(x, y)
+      .arc(x, y, reach, angle - spec.halfAngle, angle + spec.halfAngle)
+      .lineTo(x, y)
+      .fill({
+        color: attack.kind === "push" ? PUSH_COLOR : WEAPON_COLOR,
+        alpha: 0.35,
+      });
+  };
+
+  const drawPlayer = (
+    world: World,
+    player: Player,
+    myId: number,
+    alpha: number,
+  ): void => {
+    const { radius, maxHp } = world.config.player;
+    const x = player.prevX + (player.x - player.prevX) * alpha;
+    const y = player.prevY + (player.y - player.prevY) * alpha;
+    const isOut = player.out !== null;
+    const isWatching =
+      world.phase.kind === "combat" && player.role === "bystander";
+    drawAttack(world, player, x, y);
+    graphics.circle(x, y, radius).fill({
+      color: isOut ? OUT_COLOR : colorOf(player.id),
+      alpha: isWatching ? 0.5 : 1,
+    });
+    if (player.id === myId) {
+      graphics.circle(x, y, radius + 2).stroke({ width: 1, color: 0xffffff });
+    }
+    // 向き
+    graphics
+      .moveTo(x, y)
+      .lineTo(
+        x + player.facingX * (radius + 3),
+        y + player.facingY * (radius + 3),
+      )
+      .stroke({ width: 1, color: 0xffffff, alpha: 0.8 });
+    // 戦う人の体力
+    const showsHp =
+      player.role === "fighter" &&
+      (world.phase.kind === "combat" || world.phase.kind === "result");
+    if (showsHp) {
+      const width = radius * 2 + 4;
+      const left = x - width / 2;
+      const top = y + radius + 3;
+      graphics.rect(left, top, width, 2).fill({ color: 0x000000, alpha: 0.6 });
+      graphics
+        .rect(left, top, (width * Math.max(0, player.hp)) / maxHp, 2)
+        .fill({ color: 0x78dc78 });
+    }
+    const label = textFor(player.id);
+    const isHidden = player.id === myId && !isRevealed(world);
+    label.text = isHidden ? "?" : world.config.weapons[player.weapon].label;
+    label.position.set(x, y - radius - 2);
+    label.alpha = isOut || isWatching ? 0.5 : 1;
+  };
 
   return {
+    draw(world, myId, alpha, elapsedSeconds) {
+      graphics.clear();
+      // 文字は拡大した画面の解像度で作る。基準の解像度のまま拡大するとにじむため
+      const scale = app.stage.scale.x;
+      for (const text of texts) {
+        if (text.resolution !== scale) text.resolution = scale;
+      }
+      drawCircles(world);
+      for (const player of world.players)
+        drawPlayer(world, player, myId, alpha);
+      for (let i = world.players.length; i < texts.length; i++) {
+        const text = texts[i];
+        if (text !== undefined) text.text = "";
+      }
+      sparks = sparks.filter((spark) => {
+        spark.age += elapsedSeconds;
+        if (spark.age >= SPARK_SECONDS) return false;
+        const t = spark.age / SPARK_SECONDS;
+        graphics
+          .circle(spark.x, spark.y, 4 + t * 8)
+          .stroke({ width: 2, color: 0xffffff, alpha: 1 - t });
+        return true;
+      });
+    },
     addEvents(events) {
-      effects.add(events);
+      for (const event of events) {
+        if (event.kind === "hit")
+          sparks.push({ x: event.x, y: event.y, age: 0 });
+      }
     },
     reset() {
-      effects.clear();
-      views.commander.reset();
-    },
-    draw(world, viewerId, yaw, alpha, elapsedSeconds) {
-      const viewer = world.players.find((p) => p.id === viewerId);
-      if (viewer === undefined) return;
-      const shown =
-        viewer.status.kind === "seated" ? "commander" : "thirdPerson";
-      for (const [name, { layer }] of Object.entries(views)) {
-        layer.visible = name === shown;
-      }
-      const list = effects.advance(elapsedSeconds);
-      views[shown].draw({
-        world,
-        viewer,
-        yaw,
-        alpha,
-        effects: list,
-        elapsedSeconds,
-      });
-    },
-    watchDoor(tile) {
-      views.commander.watch(tile);
-    },
-    mapPointAt(world, clientX, clientY) {
-      const rect = app.canvas.getBoundingClientRect();
-      const scale = SCREEN_WIDTH / rect.width;
-      return commanderPointAt(world, {
-        x: (clientX - rect.left) * scale,
-        y: (clientY - rect.top) * scale,
-      });
+      sparks = [];
     },
   };
 }

@@ -1,194 +1,214 @@
-import { createFeed } from "./feed";
-import { button, element } from "./dom";
-import { createMatchHud, buildResult } from "./match-hud";
-import type { GameEvent, World } from "../sim";
+import { TICK_RATE, WEAPONS } from "../data";
+import type { CircleSize, World } from "../sim";
+import { button, element, playerName } from "./dom";
 
-/** title: タイトル、lobby: 部屋の中(開始待ち)、closed: つながりが切れた */
-export type Screen = "title" | "lobby" | "playing" | "paused" | "closed";
-
-/** 部屋の様子(ui は net を import しないので、main が形を合わせて渡す) */
-export type LobbyInfo = {
-  isHost: boolean;
-  /** 部屋のコード。まだなければ null */
-  code: string | null;
-  members: { id: number; name: string }[];
-  /** 「つないでいます」「つながりませんでした」など */
-  status: string;
-};
+export type Screen = "title" | "playing" | "paused";
 
 export type HudState = {
   screen: Screen;
-  lobby: LobbyInfo | null;
   world: World | null;
-  /** 今操作しているマーモット */
+  /** 今操作しているキャラクター */
   myId: number;
-  /** 確認用の表示(?debug=1)。なければ null */
-  debug: string | null;
 };
 
 export type HudActions = {
-  /** 1 人で試す。司令か、集める人か */
-  onSolo(isCommander: boolean): void;
-  /** 同じ役でもう一度 */
-  onReplay(): void;
-  onHost(name: string): void;
-  onJoin(code: string, name: string): void;
-  /** ホストが部屋の中で「開始」を押した */
-  onStartMatch(): void;
-  onBackToTitle(): void;
+  onStart: () => void;
+  /** 武器の追加の候補を選んだ(添字) */
+  onChoose: (index: number) => void;
 };
 
 export type Hud = {
   update(state: HudState): void;
-  addEvents(events: readonly GameEvent[]): void;
 };
 
-/** 最初に入っている部屋のコード(?room=XXXXX で開いたとき) */
-function roomFromUrl(): string {
-  return new URLSearchParams(location.search).get("room") ?? "";
-}
+const CIRCLE_NAMES: Record<CircleSize, string> = {
+  small: "小",
+  medium: "中",
+  large: "大",
+};
+
+const secondsOf = (ticks: number): string =>
+  String(Math.max(0, Math.ceil(ticks / TICK_RATE)));
+
+const names = (world: World, ids: readonly number[]): string =>
+  ids.length === 0 ? "なし" : ids.map((id) => playerName(id)).join("・");
 
 const HOW_TO_PLAY = [
-  "夜明けまでに、みんなで目標額を巣穴へ持ち帰ろう。奥ほど高い。死ぬと全部落とす",
-  "【集める人】 前後: W・S ・ 向きを変える: A・D ・ 横歩き: Shift+A・D ・ 後ろを見る: Q",
-  "心音が速いほど、取り立て屋が近い。うっすら光る柱の方向に巣穴がある",
-  "【司令】 扉をクリックして開け閉め。逃がすのも、閉め出すのも自由 ・ 砲撃: 他をクリック",
-  "仲間が持ち帰った額の 2 割が、司令の稼ぎにもなる(仲間の分は減らない)",
-  "操作する 1 匹を替える: Tab ・ 音を消す: M",
+  "自分の武器だけ見えない。他人の武器は見える",
+  "時間切れで大・中・小のどれかの円が選ばれ、その中にいた人が戦う",
+  "移動: WASD・矢印 ・ 体当たり/攻撃: Space・J ・ 操作するキャラを替える: Tab",
 ];
 
-/** タイトル・部屋・試合中の表示・結果・一時停止・切断の画面(DOM) */
-export function createHud(root: HTMLElement, actions: HudActions): Hud {
-  const match = createMatchHud(root);
-  const feed = createFeed(root);
-  const overlay = element("div", "hud-overlay", root);
-  const debug = element("div", "hud-debug", root);
-  let overlayKey = "";
-  let current: HudState | null = null;
+/** 上の表示(ラウンドと残り時間) */
+function topText(world: World): string {
+  const phase = world.phase;
+  const round = `ラウンド ${String(world.round)}`;
+  switch (phase.kind) {
+    case "positioning":
+      return `${round}  位置取り 残り ${secondsOf(phase.ticksLeft)} 秒  円の広さは時間切れで決まる`;
+    case "reveal":
+      return `${round}  ${CIRCLE_NAMES[phase.size]}の円`;
+    case "combat":
+      return `${round}  戦闘 ${secondsOf(phase.elapsed)} 秒`;
+    case "result":
+      return `${round}  結果`;
+    case "choice":
+      return `${round}  武器の追加`;
+    case "matchOver":
+      return "試合終了";
+  }
+}
 
-  const isOver = (state: HudState): boolean =>
-    state.world !== null && state.world.phase.kind !== "night";
-
-  window.addEventListener("keydown", (event) => {
-    if (current === null || event.code !== "Enter" || event.repeat) return;
-    // 入力欄やボタンの上では、そちらの Enter を優先する
-    if (event.target instanceof HTMLInputElement) return;
-    if (event.target instanceof HTMLButtonElement) return;
-    if (current.screen === "title") actions.onSolo(false);
-    else if (current.screen === "lobby") {
-      if (current.lobby?.isHost === true) actions.onStartMatch();
-    } else if (current.screen === "playing" && isOver(current)) {
-      actions.onReplay();
+/** 真ん中に出す知らせ。同じ中身なら作り直さない(ボタンを押せるように) */
+function overlayOf(
+  world: World,
+  myId: number,
+  actions: HudActions,
+): { key: string; build: (root: HTMLElement) => void } | null {
+  const phase = world.phase;
+  const me = world.players[myId];
+  switch (phase.kind) {
+    case "positioning":
+      return null;
+    case "reveal": {
+      const fighters = world.players.filter((p) => p.role === "fighter");
+      const mine = me === undefined ? "" : WEAPONS[me.weapon].label;
+      return {
+        key: `reveal-${String(world.round)}`,
+        build: (root) => {
+          element("div", "hud-big", root, `${CIRCLE_NAMES[phase.size]}の円!`);
+          element(
+            "div",
+            "",
+            root,
+            `戦う人: ${names(
+              world,
+              fighters.map((p) => p.id),
+            )}`,
+          );
+          element("div", "", root, `あなたの武器は「${mine}」`);
+        },
+      };
     }
-  });
+    case "combat":
+      return null;
+    case "result": {
+      const lines = world.players
+        .filter((p) => phase.deltas[p.id] !== 0)
+        .map((p) => {
+          const delta = phase.deltas[p.id] ?? 0;
+          return `${playerName(p.id)} ${delta > 0 ? "+" : ""}${String(delta)}`;
+        });
+      return {
+        key: `result-${String(world.round)}`,
+        build: (root) => {
+          element(
+            "div",
+            "hud-big",
+            root,
+            phase.winnerId === null
+              ? "勝者なし"
+              : `${playerName(phase.winnerId)} の勝ち!`,
+          );
+          element(
+            "div",
+            "",
+            root,
+            lines.length === 0 ? "得点の変化なし" : lines.join("  "),
+          );
+        },
+      };
+    }
+    case "choice": {
+      if (phase.winnerId !== myId) {
+        return {
+          key: `choice-wait-${String(world.round)}`,
+          build: (root) => {
+            element(
+              "div",
+              "",
+              root,
+              `${playerName(phase.winnerId)} が山札に武器を追加しています…`,
+            );
+          },
+        };
+      }
+      return {
+        key: `choice-${String(world.round)}`,
+        build: (root) => {
+          element("div", "", root, "山札に追加する武器を選ぶ(1〜3)");
+          const row = element("div", "button-row", root);
+          phase.candidates.forEach((weapon, index) => {
+            button(
+              row,
+              `${String(index + 1)}. ${WEAPONS[weapon].label}`,
+              () => {
+                actions.onChoose(index);
+              },
+            );
+          });
+        },
+      };
+    }
+    case "matchOver":
+      return {
+        key: "matchOver",
+        build: (root) => {
+          element(
+            "div",
+            "hud-big",
+            root,
+            `優勝: ${names(world, phase.championIds)}`,
+          );
+          const row = element("div", "button-row", root);
+          button(row, "もう一度(Enter)", actions.onStart);
+        },
+      };
+  }
+}
 
-  /** 中身が変わったときだけ作り直す(入力欄の文字が消えないように) */
-  const showOverlay = (key: string, build: (box: HTMLElement) => void) => {
-    if (overlayKey === key) return;
+/** タイトル・試合中の表示・結果の画面(DOM) */
+export function createHud(root: HTMLElement, actions: HudActions): Hud {
+  const top = element("div", "hud-top", root);
+  const scores = element("div", "hud-scores", root);
+  const guide = element("div", "hud-guide", root);
+  const overlay = element("div", "hud-overlay", root);
+  let overlayKey = "";
+
+  const showOverlay = (
+    key: string,
+    build: ((target: HTMLElement) => void) | null,
+  ): void => {
+    if (key === overlayKey) return;
     overlayKey = key;
     overlay.replaceChildren();
-    build(overlay);
-    overlay.hidden = overlay.childElementCount === 0;
-  };
-
-  const buildTitle = (box: HTMLElement): void => {
-    element("h1", "", box, "TD_online");
-    for (const line of HOW_TO_PLAY) element("p", "", box, line);
-    const row = element("div", "button-row", box);
-    button(row, "集める人で試す(Enter)", () => {
-      actions.onSolo(false);
-    });
-    button(row, "司令で試す", () => {
-      actions.onSolo(true);
-    });
-    const form = element("div", "lobby-form", box);
-    const name = element("input", "", form);
-    name.placeholder = "名前";
-    name.maxLength = 12;
-    name.value = localStorage.getItem("td-name") ?? "";
-    const code = element("input", "", form);
-    code.placeholder = "部屋のコード";
-    code.maxLength = 8;
-    code.value = roomFromUrl();
-    const remember = (): string => {
-      localStorage.setItem("td-name", name.value);
-      return name.value;
-    };
-    const buttons = element("div", "button-row", box);
-    const host = button(buttons, "部屋を作る", () => {
-      actions.onHost(remember());
-    });
-    const join = button(buttons, "部屋に入る", () => {
-      actions.onJoin(code.value, remember());
-    });
-    // お金や敵の同期は段階 2 で作る。それまでは画面ごとに食い違うので、入れないようにする
-    for (const control of [name, code, host, join]) control.disabled = true;
-    element("p", "", box, "複数人で遊ぶのは準備中(試作の段階 2)");
-  };
-
-  const buildLobby = (box: HTMLElement, lobby: LobbyInfo): void => {
-    element("h1", "", box, lobby.isHost ? "部屋を作りました" : "部屋");
-    if (lobby.code !== null) {
-      element("p", "", box, `部屋のコード: ${lobby.code}`);
-      const url = `${location.origin}${location.pathname}?room=${lobby.code}`;
-      element("p", "lobby-url", box, url);
-    }
-    element("p", "", box, lobby.status);
-    const list = element("ul", "lobby-members", box);
-    for (const member of lobby.members) {
-      element("li", "", list, `${String(member.id + 1)}. ${member.name}`);
-    }
-    if (lobby.isHost) {
-      const row = element("div", "button-row", box);
-      button(row, "開始(Enter)", () => {
-        actions.onStartMatch();
-      });
-    } else if (lobby.members.length > 0) {
-      element("p", "", box, "ホストが開始するのを待っています");
-    }
+    overlay.hidden = build === null;
+    build?.(overlay);
   };
 
   return {
-    addEvents(events) {
-      feed.add(events);
-    },
-
-    update(state) {
-      current = state;
-      const { screen, lobby, world } = state;
-      debug.hidden = state.debug === null;
-      debug.textContent = state.debug ?? "";
-      const isPlaying = screen === "playing" || screen === "paused";
-      match.update(isPlaying ? world : null, state.myId);
-      feed.update(isPlaying);
-
-      if (screen === "title") {
-        showOverlay("title", buildTitle);
-      } else if (screen === "lobby" && lobby !== null) {
-        showOverlay(`lobby:${JSON.stringify(lobby)}`, (box) => {
-          buildLobby(box, lobby);
+    update({ screen, world, myId }) {
+      if (screen === "title" || world === null) {
+        top.hidden = scores.hidden = guide.hidden = true;
+        showOverlay("title", (target) => {
+          element("div", "hud-big", target, "見えない武器のチキンレース(試作)");
+          for (const line of HOW_TO_PLAY) element("div", "", target, line);
+          const row = element("div", "button-row", target);
+          button(row, "1 人で試す(Enter)", actions.onStart);
         });
-      } else if (screen === "paused") {
-        showOverlay("paused", (box) => {
-          element("h1", "", box, "一時停止中");
-        });
-      } else if (screen === "closed") {
-        showOverlay("closed", (box) => {
-          element("h1", "", box, "ホストとのつながりが切れました");
-          button(box, "タイトルへ", () => {
-            actions.onBackToTitle();
-          });
-        });
-      } else if (world !== null && isOver(state)) {
-        showOverlay("result", (box) => {
-          buildResult(box, world);
-          button(box, "もう一度(Enter)", () => {
-            actions.onReplay();
-          });
-        });
-      } else {
-        showOverlay("none", () => undefined);
+        return;
       }
+      top.hidden = scores.hidden = guide.hidden = false;
+      top.textContent = screen === "paused" ? "一時停止中" : topText(world);
+      scores.textContent = world.players
+        .map(
+          (p) =>
+            `${p.id === myId ? "▶" : " "}${playerName(p.id)} ${String(p.score)} 点`,
+        )
+        .join("\n");
+      guide.textContent = HOW_TO_PLAY[2] ?? "";
+      const next = overlayOf(world, myId, actions);
+      showOverlay(next?.key ?? "none", next?.build ?? null);
     },
   };
 }

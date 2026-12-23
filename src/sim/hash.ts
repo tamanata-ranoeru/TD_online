@@ -11,13 +11,21 @@ export function worldHash(world: World): number {
     hash = Math.imul(hash, 16777619);
   };
   mix(world.tick);
+  mix(world.round);
+  mix(world.deck.length);
+  mix(
+    [
+      "positioning",
+      "reveal",
+      "combat",
+      "result",
+      "choice",
+      "matchOver",
+    ].indexOf(world.phase.kind),
+  );
   for (const p of world.players) {
-    [p.x, p.y, p.facingX, p.facingY, p.carried, p.banked].forEach(mix);
-    mix(["outside", "seated", "dead"].indexOf(p.status.kind));
+    [p.x, p.y, p.vx, p.vy, p.facingX, p.facingY, p.hp, p.score].forEach(mix);
+    mix(["undecided", "fighter", "bystander"].indexOf(p.role));
   }
-  for (const m of world.money) [m.id, m.x, m.y, m.value].forEach(mix);
-  for (const e of world.enemies) [e.id, e.x, e.y].forEach(mix);
-  for (const s of world.shells) [s.id, s.x, s.y, s.ticksLeft].forEach(mix);
-  for (const tile of world.map.closedTiles) mix(tile);
   return hash >>> 0;
 }

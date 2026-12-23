@@ -55,19 +55,18 @@
       .hud-guide {
         bottom: 12px;
       }
-      .hud-heartbeat {
-        position: absolute;
-        inset: 0;
-        opacity: 0;
-        box-shadow: inset 0 0 140px 30px rgba(130, 60, 170, 0.75);
-      }
-      .hud-feed {
+      .hud-scores {
         position: absolute;
         right: 8px;
         top: 48px;
-        text-align: right;
+        padding: 4px 8px;
+        background: rgba(0, 0, 0, 0.55);
+        white-space: pre;
         font-size: 14px;
-        text-shadow: 0 0 3px #000;
+      }
+      .hud-big {
+        font-size: 24px;
+        margin-bottom: 8px;
       }
       .hud-overlay {
         position: absolute;
@@ -85,35 +84,6 @@
         justify-content: center;
         gap: 8px;
         margin-top: 12px;
-      }
-      .lobby-form {
-        display: flex;
-        justify-content: center;
-        gap: 8px;
-        margin-top: 12px;
-      }
-      .lobby-form input {
-        font: inherit;
-        padding: 6px 8px;
-        width: 140px;
-      }
-      .lobby-url {
-        user-select: all;
-        pointer-events: auto;
-        color: #9fc5ff;
-      }
-      .lobby-members {
-        list-style: none;
-        padding: 0;
-      }
-      .hud-debug {
-        position: absolute;
-        left: 8px;
-        bottom: 8px;
-        padding: 2px 6px;
-        background: rgba(0, 0, 0, 0.6);
-        font-size: 12px;
-        white-space: pre;
       }
     </style>
   </head>

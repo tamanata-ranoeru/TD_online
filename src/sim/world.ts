@@ -1,151 +1,133 @@
 import { defaultConfig, type SimConfig } from "./config";
-import { updateDoors } from "./doors";
-import { scheduleEnemies, updateEnemies } from "./enemies";
-import { createMap, type GameMap } from "./map";
-import { placeMoney } from "./money";
-import {
-  bankMoney,
-  isInNest,
-  isLocal,
-  movePlayer,
-  pickMoney,
-  respawnPlayers,
-  totalBanked,
-} from "./players";
+import { canAct, updateAttack, resolveHits } from "./combat";
+import { separate } from "./geometry";
 import { createRng } from "./rng";
-import { updateSeat } from "./seat";
-import type { Player, PlayerInput, PlayerPosition, Role, World } from "./types";
+import {
+  afterResult,
+  beginCombat,
+  chooseCircle,
+  chooseWeapon,
+  startRound,
+  updateCombat,
+} from "./round";
+import type { Player, PlayerInput, World } from "./types";
 
-export type WorldOptions = {
-  role: Role;
-  /** この画面で操作するプレイヤーの番号 */
-  localIds: number[];
-  config?: SimConfig;
-  /** 司令になる人。なければ、全員が外に出る */
-  commanderId?: number;
+export const NO_INPUT: PlayerInput = {
+  moveX: 0,
+  moveY: 0,
+  isAttackHeld: false,
+  attackCount: 0,
 };
-
-export const NO_INPUT: PlayerInput = { moveX: 0, moveY: 0 };
-
-/** 始まるときの、プレイヤーどうしの間隔(半径の何倍か) */
-const START_SPACING = 3;
 
 export function createWorld(
   seed: number,
   playerCount: number,
-  options: WorldOptions,
+  config: SimConfig = defaultConfig(),
 ): World {
-  const config = options.config ?? defaultConfig();
-  const rng = createRng(seed);
-  const map = createMap(config, rng);
   const world: World = {
     config,
-    map,
-    commanderId: options.commanderId ?? null,
-    doors: map.doorways.map((way) => ({ ...way, state: { kind: "open" } })),
-    role: options.role,
-    localIds: options.localIds,
-    rng,
+    rng: createRng(seed),
     tick: 0,
-    phase: { kind: "night", ticksLeft: config.night.durationTicks },
-    players: Array.from({ length: playerCount }, (_, id) =>
-      createPlayer(config, map, id, playerCount, options.commanderId === id),
-    ),
-    remotePositions: new Map(),
-    money: [],
-    enemies: [],
-    arrivals: [],
-    shells: [],
-    shellCooldown: 0,
-    marks: [],
-    nextId: 1,
+    round: 0,
+    deck: [...config.deck.initial],
+    players: Array.from({ length: playerCount }, (_, id) => createPlayer(id)),
+    phase: { kind: "positioning", ticksLeft: 0 },
     events: [],
   };
-  placeMoney(world);
-  scheduleEnemies(world);
+  startRound(world);
   return world;
 }
 
-/** 巣穴の中に、横に並べて置く */
-function createPlayer(
-  config: SimConfig,
-  map: GameMap,
-  id: number,
-  playerCount: number,
-  isCommander: boolean,
-): Player {
-  const spacing = config.player.radius * START_SPACING;
-  const x = map.nest.x + (id - (playerCount - 1) / 2) * spacing;
-  const y = map.nest.y;
+function createPlayer(id: number): Player {
   return {
     id,
-    x,
-    y,
-    prevX: x,
-    prevY: y,
+    x: 0,
+    y: 0,
+    prevX: 0,
+    prevY: 0,
+    vx: 0,
+    vy: 0,
     facingX: 0,
-    facingY: -1,
-    headingX: 0,
-    headingY: -1,
-    status: { kind: isCommander ? "seated" : "outside" },
-    carried: 0,
-    banked: 0,
+    facingY: 1,
+    weapon: "shamoji",
+    hp: 0,
+    role: "undecided",
+    out: null,
+    score: 0,
+    lastAttackCount: 0,
+    attack: null,
+    cooldown: 0,
   };
 }
 
-/** ほかの画面のプレイヤーの位置。本人が決めたものなので、確かめずに受け入れる */
-export function setRemotePosition(
-  world: World,
-  playerId: number,
-  position: PlayerPosition,
-): void {
-  if (isLocal(world, playerId)) return;
-  world.remotePositions.set(playerId, position);
+/** 入力で歩き、押された勢いで流され、舞台の端で止まる */
+function movePlayer(world: World, player: Player, input: PlayerInput): void {
+  const { speed, friction } = world.config.player;
+  const length = Math.hypot(input.moveX, input.moveY);
+  const scale = length > 1 ? 1 / length : 1;
+  const moveX = input.moveX * scale;
+  const moveY = input.moveY * scale;
+  if (length > 0) {
+    player.facingX = input.moveX / length;
+    player.facingY = input.moveY / length;
+  }
+  player.x += moveX * speed + player.vx;
+  player.y += moveY * speed + player.vy;
+  player.vx *= friction;
+  player.vy *= friction;
+  const { margin, width, height } = world.config.arena;
+  player.x = Math.min(width - margin, Math.max(margin, player.x));
+  player.y = Math.min(height - margin, Math.max(margin, player.y));
 }
 
-/** 世界を 1 tick 進める。inputs はプレイヤーの番号順 */
+/** 1 tick 進める。inputs の添字はプレイヤーの番号 */
 export function step(world: World, inputs: readonly PlayerInput[]): void {
+  world.tick++;
   world.events = [];
-  rememberPrevious(world);
-  if (world.phase.kind !== "night") return;
-  world.tick += 1;
   for (const player of world.players) {
-    if (isLocal(world, player.id)) {
-      movePlayer(world, player, inputs[player.id] ?? NO_INPUT);
-    } else {
-      // 前の位置を覚えてから動かす。届いた瞬間に動かすと、描画の補間が効かない
-      Object.assign(player, world.remotePositions.get(player.id));
+    player.prevX = player.x;
+    player.prevY = player.y;
+  }
+  const phase = world.phase;
+  switch (phase.kind) {
+    case "positioning":
+    case "combat":
+      act(world, inputs);
+      if (phase.kind === "positioning") {
+        if (--phase.ticksLeft <= 0) chooseCircle(world);
+      } else {
+        updateCombat(world);
+      }
+      return;
+    case "reveal":
+      if (--phase.ticksLeft <= 0) beginCombat(world, phase.size);
+      return;
+    case "result":
+      if (--phase.ticksLeft <= 0) afterResult(world, phase.winnerId);
+      return;
+    case "choice":
+      if (--phase.ticksLeft <= 0) chooseWeapon(world, phase.winnerId, 0);
+      return;
+    case "matchOver":
+      return;
+  }
+}
+
+/** 動ける人を動かし、攻撃を出し、当たりを決め、重なった体を押し離す */
+function act(world: World, inputs: readonly PlayerInput[]): void {
+  const active = world.players.filter((player) => canAct(world, player));
+  for (const player of active) {
+    const input = inputs[player.id] ?? NO_INPUT;
+    movePlayer(world, player, input);
+    updateAttack(world, player, input);
+  }
+  resolveHits(world);
+  const { radius } = world.config.player;
+  for (let i = 0; i < active.length; i++) {
+    for (let j = i + 1; j < active.length; j++) {
+      const a = active[i];
+      const b = active[j];
+      if (a !== undefined && b !== undefined) separate(a, b, radius);
     }
   }
-  world.remotePositions.clear();
-  // ここから先はホストが決めること。参加者への配り方は試作の段階 2 で作る
-  if (world.role === "client") return;
-
-  respawnPlayers(world);
-  pickMoney(world);
-  bankMoney(world);
-  updateDoors(world);
-  updateEnemies(world);
-  updateSeat(world);
-  world.phase.ticksLeft -= 1;
-  if (world.phase.ticksLeft <= 0) endNight(world);
-}
-
-function rememberPrevious(world: World): void {
-  for (const body of [...world.players, ...world.enemies]) {
-    body.prevX = body.x;
-    body.prevY = body.y;
-  }
-}
-
-/** 夜明け。巣穴の外の人のお金を没収してから、目標額に届いたかを決める */
-function endNight(world: World): void {
-  for (const player of world.players) {
-    if (player.carried === 0 || isInNest(world, player)) continue;
-    const value = player.carried;
-    player.carried = 0;
-    world.events.push({ kind: "forfeited", playerId: player.id, value });
-  }
-  const isWon = totalBanked(world) >= world.config.night.target;
-  world.phase = { kind: isWon ? "won" : "lost" };
 }

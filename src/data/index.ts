@@ -1,6 +1,5 @@
+export { ARENA, CIRCLE_SIZES } from "./arena";
 export { BOT } from "./bot";
-export { CCTV, COMMANDER, DOOR } from "./door";
-export { COLLECTOR, FAKE_MONEY } from "./enemies";
 export {
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
@@ -8,7 +7,14 @@ export {
   perSecond,
   seconds,
 } from "./game-config";
-export { LAMP, MAP } from "./map";
-export { MONEY, NIGHT } from "./night";
-export { CAMERA, PLAYER, VISION } from "./player";
-export { MARK, SHELL } from "./shell";
+export { AIM, PLAYER, SOLO_PLAYERS } from "./player";
+export { ROUND, SCORE } from "./round";
+export {
+  DECK,
+  PUSH,
+  WEAPONS,
+  WEAPON_KINDS,
+  type AttackSpec,
+  type WeaponKind,
+  type WeaponSpec,
+} from "./weapons";

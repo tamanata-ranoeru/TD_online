@@ -1,84 +1,88 @@
 import { defaultConfig, type SimConfig } from "./config";
-import type { Collector, Player, World } from "./types";
-import { createWorld, step } from "./world";
+import type { Player, PlayerInput, World } from "./types";
+import { NO_INPUT, createWorld, step } from "./world";
 
-/** 壁・お金・敵のない静かな世界。テストに要るものだけを足して使う */
-export function quietWorld(
+/**
+ * テスト用の世界。数値は本番の値に頼らず、ここで決める(docs/TESTING.md)。
+ * 舞台は 400×400 で、円の中心は (200, 200)
+ */
+export function testWorld(
   playerCount = 2,
   adjust: (config: SimConfig) => void = () => undefined,
-  commanderId?: number,
+  seed = 1,
 ): World {
   const config = defaultConfig();
-  // 1000×1000 の広場。巣穴は真ん中の (500, 500)
-  config.map = {
-    ...config.map,
-    tileSize: 50,
-    nestRadius: 30,
-    layout: Array.from({ length: 20 }, () => ".".repeat(20)),
+  config.arena = {
+    center: { x: 200, y: 200 },
+    radius: { small: 20, medium: 50, large: 100 },
+    startRadius: 150,
+    margin: 0,
+    width: 400,
+    height: 400,
   };
-  config.lamp = { ...config.lamp, count: 0, nestRadius: 60 };
-  config.player = { radius: 5, speed: 5, respawnTicks: 10 };
-  config.night = { durationTicks: 1000, target: 100 };
-  config.money = { ...config.money, rings: [] };
-  config.shell = { radius: 30, flightTicks: 5, cooldownTicks: 20 };
-  config.fakeMoney = { ...config.fakeMoney, count: 0 };
-  config.collector = {
-    ...config.collector,
-    radius: 9,
-    chaseSpeed: 2,
-    chaseSpeedPerMoney: 0.01,
-    maxChaseSpeed: 6,
-    restTicks: 10,
-    appearTicks: [],
-    returnTicks: 30,
+  config.player = { radius: 5, speed: 2, maxHp: 100, friction: 0.5 };
+  config.round = {
+    positioningTicks: 10,
+    revealTicks: 2,
+    shrinkStartTicks: 1000,
+    shrinkSpeed: 1,
+    minRadius: 5,
+    combatMaxTicks: 2000,
+    resultTicks: 2,
+    choiceTicks: 3,
+  };
+  config.score = {
+    winnerPoints: [0, 1, 1, 2, 3],
+    loserPenalty: 1,
+    winScore: 5,
+    maxRounds: 10,
+  };
+  config.deck = {
+    initial: ["sword", "spear", "flamethrower", "shamoji", "shamoji", "spear"],
+    candidates: 3,
   };
   adjust(config);
-  const localIds = Array.from({ length: playerCount }, (_, id) => id);
-  return createWorld(1, playerCount, {
-    role: "solo",
-    localIds,
-    config,
-    commanderId,
-  });
+  return createWorld(seed, playerCount, config);
+}
+
+/** 動かずに、何も押さない入力 */
+export const idle = (player: Player): PlayerInput => ({
+  ...NO_INPUT,
+  attackCount: player.lastAttackCount,
+});
+
+/** 全員が何もしないで n tick 進める */
+export function wait(world: World, ticks: number): void {
+  for (let i = 0; i < ticks; i++) step(world, world.players.map(idle));
 }
 
 export function playerOf(world: World, id: number): Player {
   const player = world.players[id];
-  if (player === undefined) throw new Error("プレイヤーがいない");
+  if (player === undefined)
+    throw new Error(`プレイヤー ${String(id)} がいない`);
   return player;
 }
 
-export function place(
+/**
+ * 指定した人を戦う人にして、戦闘を始めた状態にする。
+ * 位置は中心からのずれ(dx, dy)で渡す
+ */
+export function startCombat(
   world: World,
-  id: number,
-  x: number,
-  y: number,
-  carried = 0,
-): Player {
-  return Object.assign(playerOf(world, id), { x, y, carried });
-}
-
-export function addCollector(world: World, x: number, y: number): Collector {
-  const collector: Collector = {
-    kind: "collector",
-    id: world.nextId++,
-    x,
-    y,
-    prevX: x,
-    prevY: y,
-    targetId: null,
-    restLeft: 0,
-    wanderTo: { x: 900, y: 900 },
-  };
-  world.enemies.push(collector);
-  return collector;
-}
-
-export function addFakeMoney(world: World, x: number, y: number): void {
-  const id = world.nextId++;
-  world.enemies.push({ kind: "fakeMoney", id, x, y, prevX: x, prevY: y });
-}
-
-export function run(world: World, ticks: number): void {
-  for (let i = 0; i < ticks; i++) step(world, []);
+  placements: { id: number; dx: number; dy: number }[],
+  radius = 100,
+): void {
+  const { center } = world.config.arena;
+  const fighterIds = new Set(placements.map((p) => p.id));
+  for (const player of world.players) {
+    player.role = fighterIds.has(player.id) ? "fighter" : "bystander";
+    player.x = player.prevX = center.x + 1000;
+    player.y = player.prevY = center.y;
+  }
+  for (const { id, dx, dy } of placements) {
+    const player = playerOf(world, id);
+    player.x = player.prevX = center.x + dx;
+    player.y = player.prevY = center.y + dy;
+  }
+  world.phase = { kind: "combat", elapsed: 0, size: "large", radius };
 }
