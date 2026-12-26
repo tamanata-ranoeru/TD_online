@@ -1,5 +1,6 @@
-export { ARENA, CIRCLE_SIZES } from "./arena";
-export { BOT } from "./bot";
+export { ARENA } from "./arena";
+export { BLAST, BOMB } from "./bomb";
+export { ENEMY } from "./enemy";
 export {
   SCREEN_HEIGHT,
   SCREEN_WIDTH,
@@ -7,13 +8,5 @@ export {
   perSecond,
   seconds,
 } from "./game-config";
-export { AIM, PLAYER, SOLO_PLAYERS } from "./player";
-export { ROUND, SCORE } from "./round";
-export {
-  DECK,
-  WEAPONS,
-  WEAPON_KINDS,
-  type AttackSpec,
-  type WeaponKind,
-  type WeaponSpec,
-} from "./weapons";
+export { MAX_PLAYERS, PLAYER } from "./player";
+export { MATCH, WAVE } from "./wave";

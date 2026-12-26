@@ -1,64 +1,45 @@
-/** 押したときに 1 回だけ起きる操作 */
-export type KeyAction =
-  "switchPlayer" | "confirm" | "choose0" | "choose1" | "choose2";
+import type { PlayerInput } from "../sim";
 
-/** 1 tick 分の、キーボードの様子 */
-export type KeyboardSample = {
-  moveX: number;
-  moveY: number;
-  isAttackHeld: boolean;
-  /** 前に sample してから、攻撃のキーを押したか */
-  isAttackPressed: boolean;
+type KeyPair = {
+  turn: string;
+  fire: string;
+  turnLabel: string;
+  fireLabel: string;
 };
 
-const MOVE_KEYS: Record<string, [number, number]> = {
-  KeyW: [0, -1],
-  ArrowUp: [0, -1],
-  KeyS: [0, 1],
-  ArrowDown: [0, 1],
-  KeyA: [-1, 0],
-  ArrowLeft: [-1, 0],
-  KeyD: [1, 0],
-  ArrowRight: [1, 0],
-};
+/** 1 台のキーボードを囲む 4 人分のキー。手がぶつからないよう、左右に離してある */
+export const KEYS: readonly KeyPair[] = [
+  { turn: "KeyQ", fire: "KeyW", turnLabel: "Q", fireLabel: "W" },
+  { turn: "KeyC", fire: "KeyV", turnLabel: "C", fireLabel: "V" },
+  { turn: "KeyI", fire: "KeyO", turnLabel: "I", fireLabel: "O" },
+  { turn: "ArrowLeft", fire: "ArrowRight", turnLabel: "←", fireLabel: "→" },
+];
 
-const ATTACK_KEYS = ["Space", "KeyJ"];
-
-const ACTION_KEYS: Record<string, KeyAction> = {
-  Tab: "switchPlayer",
-  Enter: "confirm",
-  Digit1: "choose0",
-  Digit2: "choose1",
-  Digit3: "choose2",
-};
+const GAME_KEYS = new Set(KEYS.flatMap(({ turn, fire }) => [turn, fire]));
 
 export type Input = {
-  /** tick ごとに 1 回呼ぶ */
-  sample(): KeyboardSample;
+  /** tick ごとに 1 人 1 回呼ぶ */
+  sample(playerId: number): PlayerInput;
+  isDown: (code: string) => boolean;
+  /** 試合の始まりに、前に押したボタンの分を捨てる */
+  clearPresses(): void;
 };
 
-/** キーボード。移動とボタン 1 つ(試作の段階 1 は PC だけ。docs/specs/mvp.md) */
-export function createInput(
-  target: Window,
-  onKey: (action: KeyAction) => void,
-): Input {
+export function createInput(target: Window, onConfirm: () => void): Input {
   const down = new Set<string>();
-  let isAttackPressed = false;
+  const pressed = new Set<string>();
 
   target.addEventListener("keydown", (event) => {
-    if (event.target instanceof HTMLButtonElement && event.code === "Enter") {
+    if (event.code === "Enter") {
+      // ボタンに焦点があるときの Enter は、そのボタンに任せる
+      if (!event.repeat && !(event.target instanceof HTMLButtonElement)) {
+        onConfirm();
+      }
       return;
     }
-    const action = ACTION_KEYS[event.code];
-    const isHeld = event.code in MOVE_KEYS || ATTACK_KEYS.includes(event.code);
-    if (action === undefined && !isHeld) return;
+    if (!GAME_KEYS.has(event.code) || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
-    if (action !== undefined) {
-      if (!event.repeat) onKey(action);
-      return;
-    }
-    if (ATTACK_KEYS.includes(event.code) && !event.repeat)
-      isAttackPressed = true;
+    if (!event.repeat) pressed.add(event.code);
     down.add(event.code);
   });
   target.addEventListener("keyup", (event) => {
@@ -69,22 +50,17 @@ export function createInput(
   });
 
   return {
-    sample() {
-      let moveX = 0;
-      let moveY = 0;
-      for (const code of down) {
-        const [x, y] = MOVE_KEYS[code] ?? [0, 0];
-        moveX += x;
-        moveY += y;
-      }
-      const sample = {
-        moveX: Math.sign(moveX),
-        moveY: Math.sign(moveY),
-        isAttackHeld: ATTACK_KEYS.some((code) => down.has(code)),
-        isAttackPressed,
+    sample(playerId) {
+      const keys = KEYS[playerId];
+      if (keys === undefined) return { isTurning: false, isFirePressed: false };
+      return {
+        isTurning: down.has(keys.turn),
+        isFirePressed: pressed.delete(keys.fire),
       };
-      isAttackPressed = false;
-      return sample;
+    },
+    isDown: (code) => down.has(code),
+    clearPresses() {
+      pressed.clear();
     },
   };
 }

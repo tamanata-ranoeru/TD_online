@@ -1,101 +1,111 @@
-import type { WeaponKind } from "../data";
 import type { SimConfig } from "./config";
 import type { Rng } from "./rng";
 
 export type Point = { x: number; y: number };
-export type Circle = Point & { radius: number };
 
-export type CircleSize = "small" | "medium" | "large";
-
-/**
- * 1 tick 分の入力。通信でもこの形で送る(docs/NETWORK.md の「自分の様子」)。
- * attackCount は攻撃を始めるたびに 1 増える通し番号。前の tick と違えば攻撃が始まる
- */
-export type PlayerInput = {
-  moveX: number;
-  moveY: number;
-  isAttackHeld: boolean;
-  attackCount: number;
+/** 吹き飛んでいる間の様子。宙に浮いていて、何にも当たらない */
+export type Flight = {
+  from: Point;
+  to: Point;
+  elapsed: number;
+  duration: number;
+  /** 爆弾を転がした人 */
+  launchedBy: number;
 };
 
-/** 出ている最中の武器の攻撃 */
-export type Attack = {
-  /** 判定が残る残りの tick。ボタンを押している間だけの武器では使わない */
-  ticksLeft: number;
-  dirX: number;
-  dirY: number;
-  /** 当たった相手ごとの、当たった回数と最後に当たった tick */
-  hits: Map<number, { count: number; lastTick: number }>;
-};
-
-/** fighter: 円の中にいて戦う、bystander: 円の外にいた(逃げた) */
-export type Role = "undecided" | "fighter" | "bystander";
-
-export type Player = {
-  id: number;
-  x: number;
-  y: number;
-  /** 前の tick の位置。描くときに間を補間する */
+/** 爆風で飛ぶもの。敵も味方も同じ */
+export type Body = Point & {
+  /** 1 tick 前の位置。描画が間をなめらかにつなぐため */
   prevX: number;
   prevY: number;
-  /** 押されたときの勢い */
-  vx: number;
-  vy: number;
-  facingX: number;
-  facingY: number;
-  weapon: WeaponKind;
-  hp: number;
-  role: Role;
-  /** このラウンドで負けたか。理由も持つ */
-  out: "attack" | null;
-  score: number;
-  /** 最後に受け取った攻撃の通し番号 */
-  lastAttackCount: number;
-  attack: Attack | null;
-  /** 次の攻撃ができるまでの tick */
-  cooldown: number;
+  radius: number;
+  flight: Flight | null;
+  isDown: boolean;
 };
 
-export type Phase =
-  | { kind: "positioning"; ticksLeft: number }
-  | { kind: "reveal"; ticksLeft: number; size: CircleSize }
-  | { kind: "combat"; elapsed: number; size: CircleSize; radius: number }
-  | {
-      kind: "result";
-      ticksLeft: number;
-      winnerId: number | null;
-      /** プレイヤーごとの得点の増減(添字は番号) */
-      deltas: number[];
-    }
-  | {
-      kind: "choice";
-      ticksLeft: number;
-      winnerId: number;
-      candidates: WeaponKind[];
-    }
-  | { kind: "matchOver"; championIds: number[] };
+export type PlayerStats = {
+  enemiesDowned: number;
+  /** 自分の爆弾で倒した仲間の数 */
+  friendsDowned: number;
+  revives: number;
+  downs: number;
+};
+
+export type Player = Body & {
+  kind: "player";
+  id: number;
+  angle: number;
+  cooldown: number;
+  /** 倒れない時間の残り */
+  grace: number;
+  stats: PlayerStats;
+};
+
+export type Enemy = Body & {
+  kind: "enemy";
+  id: number;
+  /** 仲間とはぐれて、怖がって逃げている */
+  isFleeing: boolean;
+};
+
+export type Bomb = Point & {
+  id: number;
+  prevX: number;
+  prevY: number;
+  vx: number;
+  vy: number;
+  ownerId: number;
+  /** 転がした人の体から離れたか。離れるまでは本人に当たらない */
+  hasLeftOwner: boolean;
+};
+
+/** 次の群れ。x, y は画面の端の、現れる場所 */
+export type NextWave = Point & { tick: number };
+
+export type PlayerInput = {
+  isTurning: boolean;
+  /** この tick に爆弾のボタンを押したか */
+  isFirePressed: boolean;
+};
+
+export type DownCause =
+  | { kind: "enemy" }
+  /** 爆風で飛び、ぶつかった。withPlayerId はぶつかった相手の味方(敵なら null) */
+  | { kind: "crash"; byId: number; withPlayerId: number | null };
 
 export type GameEvent =
-  | { kind: "hit"; attackerId: number; targetId: number; x: number; y: number }
+  | { kind: "exploded"; x: number; y: number; ownerId: number }
+  | { kind: "bounced"; x: number; y: number }
+  | { kind: "enemyDown"; x: number; y: number; byId: number }
   | {
-      kind: "eliminated";
+      kind: "playerDown";
+      x: number;
+      y: number;
       playerId: number;
-      reason: "attack";
+      cause: DownCause;
     }
-  | { kind: "circleChosen"; size: CircleSize; fighterIds: number[] }
-  | { kind: "weaponAdded" }
-  | { kind: "roundStarted"; round: number };
+  | {
+      kind: "revived";
+      x: number;
+      y: number;
+      playerId: number;
+      byId: number;
+    };
+
+export type Outcome = "playing" | "won" | "lost";
 
 export type World = {
   config: SimConfig;
   rng: Rng;
   tick: number;
-  /** 何ラウンド目か(1 から) */
-  round: number;
-  /** 山札。ラウンドごとに混ぜて配り、配った札は戻す */
-  deck: WeaponKind[];
+  outcome: Outcome;
   players: Player[];
-  phase: Phase;
-  /** この tick に起きたこと。描画と演出に使う */
+  enemies: Enemy[];
+  bombs: Bomb[];
+  nextWave: NextWave;
+  /** 逃げきって、次の群れに加わる敵の数 */
+  returningEnemies: number;
+  nextId: number;
+  /** この tick に起きたこと。描画と表示が読む */
   events: GameEvent[];
 };

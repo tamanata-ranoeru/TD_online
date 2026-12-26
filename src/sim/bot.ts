@@ -1,92 +1,55 @@
-import { distance, directionTo } from "./geometry";
-import { createRng } from "./rng";
-import { canAct, opponentsOf } from "./combat";
+import { isStanding } from "./body";
+import { distance, nearest } from "./geometry";
 import type { Player, PlayerInput, Point, World } from "./types";
+import { NO_INPUT } from "./world";
 
-/** 1 台で試すときの、自動で動く相手(docs/specs/mvp.md) */
-export type Bot = {
-  sample(world: World): PlayerInput;
-  /** 武器の追加の候補から選ぶ。自分が選ぶ番でなければ null */
-  choose(world: World): number | null;
+/** 人数合わせの自動操作。上手くはなく、人と同じ 2 ボタンだけで動く */
+const BOT = {
+  /** 向きのずれがこれより小さければ、回らない */
+  aimTolerance: 0.15,
+  fireDistance: 95,
+  /** これより近い敵からは、離れようとする */
+  dangerDistance: 38,
 };
 
-const still = (player: Player): PlayerInput => ({
-  moveX: 0,
-  moveY: 0,
-  isAttackHeld: false,
-  attackCount: player.lastAttackCount,
-});
+const FULL_TURN = Math.PI * 2;
 
-/** 位置取りではランダムな場所へ歩き、戦闘では近い相手を攻撃する */
-export function createBot(id: number, seed: number): Bot {
-  // 世界の乱数とは別にする。人が操作を替えても、試合の乱数の列が変わらないように
-  const rng = createRng(seed);
-  let targetRound = -1;
-  let target: Point = { x: 0, y: 0 };
+/** 右へ回って target を向くまでの角度。0 以上 2π 未満 */
+const turnNeeded = (player: Player, target: Point): number => {
+  const wanted = Math.atan2(target.y - player.y, target.x - player.x);
+  return (((wanted - player.angle) % FULL_TURN) + FULL_TURN) % FULL_TURN;
+};
 
-  const pickTarget = (world: World): void => {
-    const { center } = world.config.arena;
-    const radius = rng.next() * world.config.bot.maxTargetRadius;
-    const angle = rng.next() * Math.PI * 2;
-    target = {
-      x: center.x + Math.cos(angle) * radius,
-      y: center.y + Math.sin(angle) * radius,
-    };
-    targetRound = world.round;
-  };
+const isAimed = (turn: number): boolean =>
+  turn < BOT.aimTolerance || turn > FULL_TURN - BOT.aimTolerance;
 
-  const toward = (player: Player, point: Point): Point => {
-    const far = distance(player, point);
-    return far < 2 ? { x: 0, y: 0 } : directionTo(player, point);
-  };
+function chooseGoal(world: World, player: Player): Point {
+  const enemy = nearest(player, world.enemies.filter(isStanding));
+  const far = enemy === null ? Infinity : distance(player, enemy);
+  if (enemy !== null && far < BOT.fireDistance && player.cooldown === 0) {
+    return enemy;
+  }
+  if (enemy !== null && far < BOT.dangerDistance) {
+    return { x: player.x * 2 - enemy.x, y: player.y * 2 - enemy.y };
+  }
+  const friend = nearest(
+    player,
+    world.players.filter((other) => other.isDown),
+  );
+  const { width, height } = world.config.arena;
+  return friend ?? { x: width / 2, y: height / 2 };
+}
 
-  return {
-    sample(world) {
-      const player = world.players[id];
-      if (player === undefined || !canAct(world, player)) {
-        return player === undefined
-          ? { moveX: 0, moveY: 0, isAttackHeld: false, attackCount: 0 }
-          : still(player);
-      }
-      const nearest = opponentsOf(world, player).reduce<Player | null>(
-        (best, other) =>
-          best === null || distance(player, other) < distance(player, best)
-            ? other
-            : best,
-        null,
-      );
-      const { radius } = world.config.player;
-
-      if (world.phase.kind === "positioning") {
-        if (targetRound !== world.round) pickTarget(world);
-        const move = toward(player, target);
-        return { ...still(player), moveX: move.x, moveY: move.y };
-      }
-
-      const phase = world.phase;
-      if (phase.kind !== "combat" || nearest === null) return still(player);
-      const { center } = world.config.arena;
-      const isTooFar =
-        distance(player, center) >
-        phase.radius * world.config.bot.stayInsideRatio;
-      const move = toward(player, isTooFar ? center : nearest);
-      const spec = world.config.weapons[player.weapon];
-      const isInReach =
-        distance(player, nearest) <=
-        spec.reach + radius * 2 + world.config.aim.extraRange;
-      return {
-        moveX: move.x,
-        moveY: move.y,
-        isAttackHeld: isInReach,
-        attackCount:
-          player.lastAttackCount +
-          (isInReach && player.attack === null ? 1 : 0),
-      };
-    },
-    choose(world) {
-      const phase = world.phase;
-      if (phase.kind !== "choice" || phase.winnerId !== id) return null;
-      return rng.nextInt(0, phase.candidates.length);
-    },
-  };
+export function botInput(world: World, player: Player): PlayerInput {
+  if (!isStanding(player)) return NO_INPUT;
+  const isTurning = !isAimed(turnNeeded(player, chooseGoal(world, player)));
+  const isFirePressed =
+    player.cooldown === 0 &&
+    world.enemies.some(
+      (enemy) =>
+        isStanding(enemy) &&
+        distance(player, enemy) < BOT.fireDistance &&
+        isAimed(turnNeeded(player, enemy)),
+    );
+  return { isTurning, isFirePressed };
 }

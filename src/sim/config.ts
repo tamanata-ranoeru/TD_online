@@ -1,14 +1,13 @@
-import { AIM, ARENA, BOT, DECK, PLAYER, ROUND, SCORE, WEAPONS } from "../data";
+import { ARENA, BLAST, BOMB, ENEMY, MATCH, PLAYER, WAVE } from "../data";
 
 const DEFAULT_CONFIG = {
-  player: PLAYER,
-  aim: AIM,
   arena: ARENA,
-  round: ROUND,
-  score: SCORE,
-  weapons: WEAPONS,
-  deck: DECK,
-  bot: BOT,
+  player: PLAYER,
+  bomb: BOMB,
+  blast: BLAST,
+  enemy: ENEMY,
+  wave: WAVE,
+  match: MATCH,
 };
 
 /** 世界を作るときの数値。テストでは本番の値に頼らないよう差し替える */

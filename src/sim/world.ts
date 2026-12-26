@@ -1,135 +1,136 @@
-import { defaultConfig, type SimConfig } from "./config";
-import { canAct, updateAttack, resolveHits } from "./combat";
-import { separate } from "./geometry";
-import { createRng } from "./rng";
 import {
-  afterResult,
-  beginCombat,
-  chooseCircle,
-  chooseWeapon,
-  keepFightersInside,
-  startRound,
-  updateCombat,
-} from "./round";
+  advanceFlights,
+  clampToArena,
+  downPlayer,
+  isStanding,
+  resolveLandings,
+} from "./body";
+import { rollBomb, updateBombs } from "./bombs";
+import { defaultConfig, type SimConfig } from "./config";
+import { updateEnemies } from "./enemies";
+import { distance, isTouching } from "./geometry";
+import { createRng } from "./rng";
 import type { Player, PlayerInput, World } from "./types";
+import { planWave, updateWaves } from "./waves";
 
-export const NO_INPUT: PlayerInput = {
-  moveX: 0,
-  moveY: 0,
-  isAttackHeld: false,
-  attackCount: 0,
-};
+export const NO_INPUT: PlayerInput = { isTurning: false, isFirePressed: false };
+
+function createPlayer(id: number, count: number, config: SimConfig): Player {
+  // 中心を囲んで、外を向いて並ぶ
+  const angle = (id / count) * Math.PI * 2 - Math.PI / 2;
+  const x =
+    config.arena.width / 2 + Math.cos(angle) * config.player.startDistance;
+  const y =
+    config.arena.height / 2 + Math.sin(angle) * config.player.startDistance;
+  return {
+    kind: "player",
+    id,
+    x,
+    y,
+    prevX: x,
+    prevY: y,
+    radius: config.player.radius,
+    flight: null,
+    isDown: false,
+    angle,
+    cooldown: 0,
+    grace: 0,
+    stats: { enemiesDowned: 0, friendsDowned: 0, revives: 0, downs: 0 },
+  };
+}
 
 export function createWorld(
   seed: number,
   playerCount: number,
   config: SimConfig = defaultConfig(),
 ): World {
-  const world: World = {
+  const rng = createRng(seed);
+  return {
     config,
-    rng: createRng(seed),
+    rng,
     tick: 0,
-    round: 0,
-    deck: [...config.deck.initial],
-    players: Array.from({ length: playerCount }, (_, id) => createPlayer(id)),
-    phase: { kind: "positioning", ticksLeft: 0 },
+    outcome: "playing",
+    players: Array.from({ length: playerCount }, (_, id) =>
+      createPlayer(id, playerCount, config),
+    ),
+    enemies: [],
+    bombs: [],
+    nextWave: planWave({ config, rng }, config.wave.firstTick),
+    returningEnemies: 0,
+    nextId: 0,
     events: [],
   };
-  startRound(world);
-  return world;
 }
 
-function createPlayer(id: number): Player {
-  return {
-    id,
-    x: 0,
-    y: 0,
-    prevX: 0,
-    prevY: 0,
-    vx: 0,
-    vy: 0,
-    facingX: 0,
-    facingY: 1,
-    weapon: "shamoji",
-    hp: 0,
-    role: "undecided",
-    out: null,
-    score: 0,
-    lastAttackCount: 0,
-    attack: null,
-    cooldown: 0,
-  };
+/** 常に前進する。ボタンを押している間は右へ回る */
+function updatePlayer(world: World, player: Player, input: PlayerInput): void {
+  player.cooldown = Math.max(0, player.cooldown - 1);
+  player.grace = Math.max(0, player.grace - 1);
+  if (!isStanding(player)) return;
+  const { speed, turnSpeed } = world.config.player;
+  if (input.isTurning) player.angle += turnSpeed;
+  player.x += Math.cos(player.angle) * speed;
+  player.y += Math.sin(player.angle) * speed;
+  clampToArena(world, player, player.radius);
+  if (input.isFirePressed && player.cooldown === 0) rollBomb(world, player);
 }
 
-/** 入力で歩き、押された勢いで流され、舞台の端で止まる */
-function movePlayer(world: World, player: Player, input: PlayerInput): void {
-  const { speed, friction } = world.config.player;
-  const length = Math.hypot(input.moveX, input.moveY);
-  const scale = length > 1 ? 1 / length : 1;
-  const moveX = input.moveX * scale;
-  const moveY = input.moveY * scale;
-  if (length > 0) {
-    player.facingX = input.moveX / length;
-    player.facingY = input.moveY / length;
-  }
-  player.x += moveX * speed + player.vx;
-  player.y += moveY * speed + player.vy;
-  player.vx *= friction;
-  player.vy *= friction;
-  const { margin, width, height } = world.config.arena;
-  player.x = Math.min(width - margin, Math.max(margin, player.x));
-  player.y = Math.min(height - margin, Math.max(margin, player.y));
-}
-
-/** 1 tick 進める。inputs の添字はプレイヤーの番号 */
-export function step(world: World, inputs: readonly PlayerInput[]): void {
-  world.tick++;
-  world.events = [];
+function touchEnemies(world: World): void {
+  const walkers = world.enemies.filter(isStanding);
   for (const player of world.players) {
-    player.prevX = player.x;
-    player.prevY = player.y;
-  }
-  const phase = world.phase;
-  switch (phase.kind) {
-    case "positioning":
-    case "combat":
-      act(world, inputs);
-      if (phase.kind === "positioning") {
-        if (--phase.ticksLeft <= 0) chooseCircle(world);
-      } else {
-        updateCombat(world);
-      }
-      return;
-    case "reveal":
-      if (--phase.ticksLeft <= 0) beginCombat(world, phase.size);
-      return;
-    case "result":
-      if (--phase.ticksLeft <= 0) afterResult(world, phase.winnerId);
-      return;
-    case "choice":
-      if (--phase.ticksLeft <= 0) chooseWeapon(world, phase.winnerId, 0);
-      return;
-    case "matchOver":
-      return;
-  }
-}
-
-/** 動ける人を動かし、攻撃を出し、当たりを決め、重なった体を押し離す */
-function act(world: World, inputs: readonly PlayerInput[]): void {
-  const active = world.players.filter((player) => canAct(world, player));
-  for (const player of active) {
-    const input = inputs[player.id] ?? NO_INPUT;
-    movePlayer(world, player, input);
-    updateAttack(world, player, input);
-  }
-  resolveHits(world);
-  const { radius } = world.config.player;
-  for (let i = 0; i < active.length; i++) {
-    for (let j = i + 1; j < active.length; j++) {
-      const a = active[i];
-      const b = active[j];
-      if (a !== undefined && b !== undefined) separate(a, b, radius);
+    if (!isStanding(player)) continue;
+    if (walkers.some((enemy) => isTouching(player, enemy))) {
+      downPlayer(world, player, { kind: "enemy" });
     }
   }
-  keepFightersInside(world);
+}
+
+function reviveFriends(world: World): void {
+  const { reviveDistance, graceTicks } = world.config.player;
+  const helpers = world.players.filter(isStanding);
+  for (const player of world.players) {
+    if (!player.isDown || player.flight !== null) continue;
+    const helper = helpers.find(
+      (other) => distance(other, player) <= reviveDistance,
+    );
+    if (helper === undefined) continue;
+    player.isDown = false;
+    player.grace = graceTicks;
+    helper.stats.revives += 1;
+    world.events.push({
+      kind: "revived",
+      x: player.x,
+      y: player.y,
+      playerId: player.id,
+      byId: helper.id,
+    });
+  }
+}
+
+/** 1 tick 進める。inputs は players と同じ並び */
+export function step(world: World, inputs: readonly PlayerInput[]): void {
+  world.events = [];
+  if (world.outcome !== "playing") return;
+  world.tick += 1;
+  for (const body of [...world.players, ...world.enemies]) {
+    body.prevX = body.x;
+    body.prevY = body.y;
+  }
+
+  updateWaves(world);
+  const landed = advanceFlights([...world.players, ...world.enemies]);
+  resolveLandings(world, landed);
+  world.enemies = world.enemies.filter((enemy) => !enemy.isDown);
+  for (const player of world.players) {
+    updatePlayer(world, player, inputs[player.id] ?? NO_INPUT);
+  }
+  updateEnemies(world);
+  // 助けに来た人が同じ tick に倒れても、蘇生は間に合ったことにする
+  reviveFriends(world);
+  touchEnemies(world);
+  updateBombs(world);
+
+  if (world.players.every((player) => player.isDown)) world.outcome = "lost";
+  else if (world.tick >= world.config.match.durationTicks)
+    world.outcome = "won";
 }

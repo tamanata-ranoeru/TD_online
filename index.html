@@ -39,34 +39,58 @@
       [hidden] {
         display: none !important;
       }
-      .hud-top,
-      .hud-guide {
+      .hud-timer {
         position: absolute;
+        top: 12px;
         left: 50%;
         transform: translateX(-50%);
-        padding: 4px 12px;
-        background: rgba(0, 0, 0, 0.55);
-        white-space: pre;
-        font-size: 16px;
+        font-size: 36px;
+        font-weight: bold;
+        text-shadow: 0 2px 4px #000;
       }
-      .hud-top {
-        top: 8px;
-      }
-      .hud-guide {
-        bottom: 12px;
-      }
-      .hud-scores {
+      .hud-feed {
         position: absolute;
-        right: 8px;
-        top: 48px;
-        padding: 4px 8px;
-        background: rgba(0, 0, 0, 0.55);
-        white-space: pre;
-        font-size: 14px;
+        left: 16px;
+        bottom: 16px;
+        font-size: 16px;
+        line-height: 1.6;
+        text-shadow: 0 1px 3px #000;
       }
       .hud-big {
         font-size: 24px;
         margin-bottom: 8px;
+      }
+      .hud-rules {
+        white-space: pre;
+        line-height: 1.7;
+      }
+      .hud-keys {
+        margin: 12px auto;
+        width: fit-content;
+      }
+      .hud-key-row {
+        display: flex;
+        gap: 12px;
+        align-items: center;
+        margin: 4px 0;
+      }
+      .hud-key {
+        width: 72px;
+        padding: 2px 6px;
+        border: 1px solid currentcolor;
+      }
+      .hud-key.is-down {
+        background: #fff;
+        color: #000;
+      }
+      .hud-note {
+        font-size: 12px;
+        opacity: 0.8;
+        margin-top: 8px;
+      }
+      .hud-fill {
+        display: block;
+        margin-top: 12px;
       }
       .hud-overlay {
         position: absolute;

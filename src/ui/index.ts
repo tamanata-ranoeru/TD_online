@@ -1,14 +1,9 @@
-// DOM の画面(タイトル・試合中の表示・結果など)と入力。docs/ARCHITECTURE.md の render と ui を参照
+// DOM の画面(タイトル・残り時間・結果など)と入力
 export {
   createHud,
   type Hud,
-  type HudActions,
   type HudState,
   type Screen,
+  type StartOptions,
 } from "./hud";
-export {
-  createInput,
-  type Input,
-  type KeyAction,
-  type KeyboardSample,
-} from "./input";
+export { createInput, type Input } from "./input";

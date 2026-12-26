@@ -1,230 +1,303 @@
 import { Container, Graphics, Text, type Application } from "pixi.js";
-import { circleRadius, type GameEvent, type Player, type World } from "../sim";
+import { ARENA, BLAST, SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
+import type { Body, GameEvent, Player, World } from "../sim";
 
-/** プレイヤーの色。ui の呼び名(赤・青・黄・緑)とそろえる */
-const PLAYER_COLORS = [0xe0503c, 0x3c78e0, 0xe0c83c, 0x3cb45a];
-const OUT_COLOR = 0x5a5a64;
-const RING_COLOR = 0xc8d2e6;
-const CHOSEN_COLOR = 0xf07850;
-const WEAPON_COLOR = 0xffb43c;
-const FENCE_COLOR = 0xb4a078;
-const FENCE_TOP_COLOR = 0xe6d2a0;
-/** フェンスの高さ(画面上で上へずらす量)と、杭の数 */
-const FENCE_HEIGHT = 6;
-const FENCE_POSTS = 48;
-/** 発表の時間のうち、フェンスがせり上がるのにかける割合 */
-const FENCE_RISE_PART = 0.6;
-/** 当たったときの光が消えるまで */
-const SPARK_SECONDS = 0.25;
+/** 赤・青・黄・緑。ui の呼び名と同じ並び */
+const PLAYER_COLORS = [0xff5a5a, 0x5aa9ff, 0xffd84a, 0x6be36b];
+const colorOf = (id: number): number => PLAYER_COLORS[id] ?? 0xffffff;
+
+const FLOOR = 0x1c2433;
+const WALL = 0x46536e;
+const ENEMY = 0xb58ae6;
+const ENEMY_SCARED = 0xe9dcff;
+
+/** 飛ぶ高さ(見た目だけ) */
+const FLIGHT_HEIGHT = 26;
+/** 爆発で画面が揺れる大きさ。続けて起きても、これを超えない */
+const SHAKE = { perBlast: 2.5, max: 5, decayPerSecond: 14 };
+/** 続けて倒した数をまとめて出すまでの間(秒) */
+const COMBO_GAP = 0.35;
+const COMBO_MIN = 3;
+
+type Effect = {
+  age: number;
+  life: number;
+  draw: (g: Graphics, t: number) => void;
+};
+type Popup = { text: Text; age: number };
 
 export type Scene = {
-  /** alpha: 前の tick と今の tick の間のどこを描くか(0〜1) */
-  draw(world: World, myId: number, alpha: number, elapsedSeconds: number): void;
-  addEvents(events: readonly GameEvent[]): void;
   reset(): void;
+  addEvents(events: readonly GameEvent[]): void;
+  /** alpha は次の tick までの進み具合(0〜1)、elapsed は前の描画からの秒数 */
+  draw(world: World | null, alpha: number, elapsed: number): void;
 };
 
-const colorOf = (id: number): number =>
-  PLAYER_COLORS[id % PLAYER_COLORS.length] ?? 0xffffff;
-
-/** 自分の武器は、公開されるまで「?」にする(docs/ARCHITECTURE.md の render) */
-const isRevealed = (world: World): boolean =>
-  world.phase.kind !== "positioning";
-
-/** 見下ろしの 2D で描く。試作なので四角と丸だけ(docs/specs/mvp.md) */
 export function createScene(app: Application): Scene {
-  const graphics = new Graphics();
-  const labels = new Container();
-  app.stage.addChild(graphics, labels);
-  const texts: Text[] = [];
-  let sparks: { x: number; y: number; age: number }[] = [];
+  const root = new Container();
+  const g = new Graphics();
+  const popups = new Container();
+  root.addChild(g, popups);
+  app.stage.addChild(root);
 
-  const textFor = (index: number): Text => {
-    const existing = texts[index];
-    if (existing !== undefined) return existing;
-    const text = new Text({
-      text: "",
-      style: { fontFamily: "monospace", fontSize: 8, fill: 0xffffff },
-    });
-    text.anchor.set(0.5, 1);
-    labels.addChild(text);
-    texts[index] = text;
-    return text;
-  };
+  let effects: Effect[] = [];
+  let popupList: Popup[] = [];
+  let shake = 0;
+  let time = 0;
+  const noCombo = { count: 0, x: 0, y: 0, idle: 0 };
+  let combo = { ...noCombo };
 
-  /**
-   * 円の縁のフェンス。height は 0〜1 で、せり上がる途中を表す。
-   * 見下ろしなので、上の縁を画面の上へずらして高さに見せる
-   */
-  const drawFence = (
-    cx: number,
-    cy: number,
-    r: number,
-    height: number,
-  ): void => {
-    const lift = FENCE_HEIGHT * height;
-    graphics.circle(cx, cy, r).stroke({ width: 1, color: FENCE_COLOR });
-    if (lift <= 0) return;
-    for (let i = 0; i < FENCE_POSTS; i++) {
-      const angle = (i * Math.PI * 2) / FENCE_POSTS;
-      const x = cx + Math.cos(angle) * r;
-      const y = cy + Math.sin(angle) * r;
-      graphics
-        .moveTo(x, y)
-        .lineTo(x, y - lift)
-        .stroke({ width: 1, color: FENCE_COLOR });
-    }
-    graphics
-      .circle(cx, cy - lift, r)
-      .stroke({ width: 1, color: FENCE_TOP_COLOR });
-  };
-
-  const drawCircles = (world: World): void => {
-    const { center, radius, choices } = world.config.arena;
-    const phase = world.phase;
-    if (phase.kind === "positioning") {
-      for (const size of choices) {
-        const r = radius[size];
-        graphics.circle(center.x, center.y, r).stroke({
-          width: 1,
-          color: RING_COLOR,
-          alpha: 0.5,
-        });
-      }
-      return;
-    }
-    if (phase.kind === "matchOver") return;
-    const size =
-      phase.kind === "reveal" || phase.kind === "combat" ? phase.size : null;
-    const r =
-      phase.kind === "combat"
-        ? phase.radius
-        : size === null
-          ? null
-          : circleRadius(world, size);
-    if (r === null) return;
-    graphics
-      .circle(center.x, center.y, r)
-      .fill({ color: CHOSEN_COLOR, alpha: 0.15 })
-      .stroke({ width: 1, color: CHOSEN_COLOR, alpha: 0.9 });
-    // 戦闘になるとき(戦う人が 2 人以上)だけ、円の縁にフェンスが立つ
-    const fighterCount = world.players.filter(
-      (player) => player.role === "fighter",
-    ).length;
-    if (fighterCount < 2) return;
-    const risen =
-      phase.kind === "reveal"
-        ? Math.min(
-            1,
-            (1 - phase.ticksLeft / world.config.round.revealTicks) /
-              FENCE_RISE_PART,
-          )
-        : 1;
-    drawFence(center.x, center.y, r, risen);
-  };
-
-  const drawAttack = (
-    world: World,
-    player: Player,
+  const addPopup = (
+    label: string,
     x: number,
     y: number,
+    color: number,
+    size: number,
   ): void => {
-    const attack = player.attack;
-    if (attack === null) return;
-    const spec = world.config.weapons[player.weapon];
-    const reach = spec.reach + world.config.player.radius;
-    const angle = Math.atan2(attack.dirY, attack.dirX);
-    graphics
-      .moveTo(x, y)
-      .arc(x, y, reach, angle - spec.halfAngle, angle + spec.halfAngle)
-      .lineTo(x, y)
-      .fill({
-        color: WEAPON_COLOR,
-        alpha: 0.35,
-      });
+    const text = new Text({
+      text: label,
+      style: {
+        fontFamily: "monospace",
+        fontSize: size,
+        fontWeight: "bold",
+        fill: color,
+        stroke: { color: 0x000000, width: 3 },
+      },
+      resolution: 4,
+    });
+    text.anchor.set(0.5);
+    text.position.set(x, y);
+    popups.addChild(text);
+    popupList.push({ text, age: 0 });
   };
 
-  const drawPlayer = (
-    world: World,
-    player: Player,
-    myId: number,
-    alpha: number,
+  const addBurst = (
+    x: number,
+    y: number,
+    color: number,
+    count: number,
+    reach: number,
   ): void => {
-    const { radius, maxHp } = world.config.player;
-    const x = player.prevX + (player.x - player.prevX) * alpha;
-    const y = player.prevY + (player.y - player.prevY) * alpha;
-    const isOut = player.out !== null;
-    const isWatching =
-      world.phase.kind === "combat" && player.role === "bystander";
-    drawAttack(world, player, x, y);
-    graphics.circle(x, y, radius).fill({
-      color: isOut ? OUT_COLOR : colorOf(player.id),
-      alpha: isWatching ? 0.5 : 1,
+    // 見た目だけなので、sim の乱数は使わない
+    const bits = Array.from({ length: count }, () => ({
+      angle: Math.random() * Math.PI * 2,
+      far: reach * (0.4 + Math.random() * 0.6),
+    }));
+    effects.push({
+      age: 0,
+      life: 0.4,
+      draw: (target, t) => {
+        for (const { angle, far } of bits) {
+          const size = 3 * (1 - t);
+          target
+            .rect(
+              x + Math.cos(angle) * far * t - size / 2,
+              y + Math.sin(angle) * far * t - size / 2,
+              size,
+              size,
+            )
+            .fill(color);
+        }
+      },
     });
-    if (player.id === myId) {
-      graphics.circle(x, y, radius + 2).stroke({ width: 1, color: 0xffffff });
+  };
+
+  const addEvent = (event: GameEvent): void => {
+    const { x, y } = event;
+    switch (event.kind) {
+      case "exploded":
+        shake = Math.min(SHAKE.max, shake + SHAKE.perBlast);
+        effects.push({
+          age: 0,
+          life: 0.3,
+          draw: (target, t) => {
+            target
+              .circle(x, y, BLAST.radius * Math.sqrt(t))
+              .fill({ color: 0xffa63d, alpha: 0.45 * (1 - t) })
+              .stroke({ color: 0xfff1b8, width: 3 * (1 - t), alpha: 1 - t });
+          },
+        });
+        addBurst(x, y, 0xffd27a, 14, BLAST.radius * 1.3);
+        return;
+      case "enemyDown":
+        addBurst(x, y, ENEMY, 7, 22);
+        combo = { count: combo.count + 1, x, y, idle: 0 };
+        return;
+      case "playerDown":
+        addBurst(x, y, colorOf(event.playerId), 18, 36);
+        addPopup("ぎゃっ", x, y - 12, colorOf(event.playerId), 10);
+        return;
+      case "revived":
+        effects.push({
+          age: 0,
+          life: 0.4,
+          draw: (target, t) => {
+            target.circle(x, y, 6 + 18 * t).stroke({
+              color: colorOf(event.playerId),
+              width: 2,
+              alpha: 1 - t,
+            });
+          },
+        });
+        return;
+      case "bounced":
+        addBurst(x, y, 0xffffff, 3, 8);
+        return;
     }
-    // 向き
-    graphics
-      .moveTo(x, y)
-      .lineTo(
-        x + player.facingX * (radius + 3),
-        y + player.facingY * (radius + 3),
-      )
-      .stroke({ width: 1, color: 0xffffff, alpha: 0.8 });
-    // 戦う人の体力
-    const showsHp =
-      player.role === "fighter" &&
-      (world.phase.kind === "combat" || world.phase.kind === "result");
-    if (showsHp) {
-      const width = radius * 2 + 4;
-      const left = x - width / 2;
-      const top = y + radius + 3;
-      graphics.rect(left, top, width, 2).fill({ color: 0x000000, alpha: 0.6 });
-      graphics
-        .rect(left, top, (width * Math.max(0, player.hp)) / maxHp, 2)
-        .fill({ color: 0x78dc78 });
+  };
+
+  /** 影・着地点の印・宙に浮いた位置。敵と味方で同じ */
+  const place = (body: Body, alpha: number): { x: number; y: number } => {
+    const x = body.prevX + (body.x - body.prevX) * alpha;
+    const ground = body.prevY + (body.y - body.prevY) * alpha;
+    const { flight } = body;
+    if (flight === null) return { x, y: ground };
+    const t = Math.min(1, (flight.elapsed + alpha) / flight.duration);
+    g.ellipse(x, ground + 3, body.radius * 0.8, body.radius * 0.4).fill({
+      color: 0x000000,
+      alpha: 0.4,
+    });
+    return { x, y: ground - Math.sin(t * Math.PI) * FLIGHT_HEIGHT };
+  };
+
+  const drawPlayer = (player: Player, alpha: number): void => {
+    const color = colorOf(player.id);
+    if (player.flight !== null) {
+      const { to } = player.flight;
+      g.circle(to.x, to.y, player.radius + BLAST.landingReach).stroke({
+        color,
+        width: 1.5,
+        alpha: 0.9,
+      });
     }
-    const label = textFor(player.id);
-    const isHidden = player.id === myId && !isRevealed(world);
-    label.text = isHidden ? "?" : world.config.weapons[player.weapon].label;
-    label.position.set(x, y - radius - 2);
-    label.alpha = isOut || isWatching ? 0.5 : 1;
+    const { x, y } = place(player, alpha);
+    const r = player.radius;
+    if (player.isDown) {
+      g.ellipse(x, y, r * 1.3, r * 0.7)
+        .fill({ color, alpha: 0.45 })
+        .stroke({ color, width: 1 });
+      // 助けてほしい人が、群れの中でも見つかるように
+      const pulse = (time * 1.2) % 1;
+      g.circle(x, y, 8 + pulse * 10).stroke({
+        color,
+        width: 1.5,
+        alpha: 1 - pulse,
+      });
+      return;
+    }
+    const isBlinking = player.grace > 0 && Math.floor(time * 12) % 2 === 0;
+    const spin = player.flight === null ? 0 : time * 18;
+    const angle = player.angle + spin;
+    const dx = Math.cos(angle);
+    const dy = Math.sin(angle);
+    g.circle(x, y, r)
+      .fill({ color, alpha: isBlinking ? 0.35 : 1 })
+      .stroke({ color: 0xffffff, width: 1 });
+    // 向き。次の爆弾が用意できていれば、先に爆弾が見える
+    g.moveTo(x + dx * r, y + dy * r)
+      .lineTo(x + dx * (r + 5), y + dy * (r + 5))
+      .stroke({ color: 0xffffff, width: 2 });
+    if (player.cooldown === 0) {
+      g.circle(x + dx * (r + 6), y + dy * (r + 6), 3)
+        .fill(0x111111)
+        .stroke({ color: 0xffffff, width: 1 });
+    }
+  };
+
+  const drawWorld = (world: World, alpha: number): void => {
+    const { wall } = ARENA;
+    g.rect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT).fill(WALL);
+    g.rect(wall, wall, SCREEN_WIDTH - wall * 2, SCREEN_HEIGHT - wall * 2).fill(
+      FLOOR,
+    );
+
+    const { nextWave } = world;
+    if (nextWave.tick - world.tick <= world.config.wave.warningTicks) {
+      const beat = 0.5 + 0.5 * Math.sin(time * 14);
+      g.circle(nextWave.x, nextWave.y, 16 + beat * 6).fill({
+        color: 0xff4040,
+        alpha: 0.35 + beat * 0.35,
+      });
+    }
+
+    for (const enemy of world.enemies) {
+      const { x, y } = place(enemy, alpha);
+      const shiver = enemy.isFleeing ? Math.sin(time * 60) * 0.8 : 0;
+      const r = enemy.radius;
+      g.roundRect(x - r + shiver, y - r, r * 2, r * 2, 2)
+        .fill(enemy.isFleeing ? ENEMY_SCARED : ENEMY)
+        .stroke({ color: 0x3b2458, width: 1 });
+      g.rect(x - 3 + shiver, y - 2, 2, 2).fill(0x20122f);
+      g.rect(x + 1 + shiver, y - 2, 2, 2).fill(0x20122f);
+    }
+
+    for (const bomb of world.bombs) {
+      const x = bomb.prevX + (bomb.x - bomb.prevX) * alpha;
+      const y = bomb.prevY + (bomb.y - bomb.prevY) * alpha;
+      g.circle(x, y, world.config.bomb.radius)
+        .fill(0x0c0c10)
+        .stroke({ color: colorOf(bomb.ownerId), width: 1.5 });
+    }
+    // 倒れた人を下に、立っている人を上に描く
+    for (const player of world.players)
+      if (player.isDown) drawPlayer(player, alpha);
+    for (const player of world.players)
+      if (!player.isDown) drawPlayer(player, alpha);
+  };
+
+  const updateCombo = (elapsed: number): void => {
+    if (combo.count === 0) return;
+    combo.idle += elapsed;
+    if (combo.idle < COMBO_GAP) return;
+    if (combo.count >= COMBO_MIN) {
+      const size = Math.min(26, 10 + combo.count);
+      addPopup(`${String(combo.count)}匹!`, combo.x, combo.y, 0xffffff, size);
+    }
+    combo = { ...noCombo };
+  };
+
+  const updatePopups = (elapsed: number): void => {
+    for (const popup of popupList) {
+      popup.age += elapsed;
+      popup.text.y -= elapsed * 16;
+      popup.text.alpha = Math.min(1, 2 - popup.age * 2);
+    }
+    for (const popup of popupList.filter(({ age }) => age >= 1)) {
+      popup.text.destroy();
+    }
+    popupList = popupList.filter(({ age }) => age < 1);
   };
 
   return {
-    draw(world, myId, alpha, elapsedSeconds) {
-      graphics.clear();
-      // 文字は拡大した画面の解像度で作る。基準の解像度のまま拡大するとにじむため
-      const scale = app.stage.scale.x;
-      for (const text of texts) {
-        if (text.resolution !== scale) text.resolution = scale;
-      }
-      drawCircles(world);
-      for (const player of world.players)
-        drawPlayer(world, player, myId, alpha);
-      for (let i = world.players.length; i < texts.length; i++) {
-        const text = texts[i];
-        if (text !== undefined) text.text = "";
-      }
-      sparks = sparks.filter((spark) => {
-        spark.age += elapsedSeconds;
-        if (spark.age >= SPARK_SECONDS) return false;
-        const t = spark.age / SPARK_SECONDS;
-        graphics
-          .circle(spark.x, spark.y, 4 + t * 8)
-          .stroke({ width: 2, color: 0xffffff, alpha: 1 - t });
-        return true;
-      });
+    reset() {
+      effects = [];
+      for (const { text } of popupList) text.destroy();
+      popupList = [];
+      shake = 0;
+      combo = { ...noCombo };
     },
     addEvents(events) {
-      for (const event of events) {
-        if (event.kind === "hit")
-          sparks.push({ x: event.x, y: event.y, age: 0 });
-      }
+      events.forEach(addEvent);
     },
-    reset() {
-      sparks = [];
+    draw(world, alpha, elapsed) {
+      time += elapsed;
+      g.clear();
+      if (world === null) return;
+      drawWorld(world, alpha);
+
+      for (const effect of effects) {
+        effect.age += elapsed;
+        effect.draw(g, Math.min(1, effect.age / effect.life));
+      }
+      effects = effects.filter(({ age, life }) => age < life);
+      updateCombo(elapsed);
+      updatePopups(elapsed);
+
+      shake = Math.max(0, shake - SHAKE.decayPerSecond * elapsed);
+      root.position.set(
+        (Math.random() - 0.5) * shake * 2,
+        (Math.random() - 0.5) * shake * 2,
+      );
     },
   };
 }

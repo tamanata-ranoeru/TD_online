@@ -1,214 +1,167 @@
-import { TICK_RATE, WEAPONS } from "../data";
-import type { CircleSize, World } from "../sim";
-import { button, element, playerName } from "./dom";
+import { MAX_PLAYERS, TICK_RATE } from "../data";
+import type { GameEvent, World } from "../sim";
+import { button, element } from "./dom";
+import { KEYS } from "./input";
+
+/** 描画の色と同じ並び */
+const PLAYERS = [
+  { name: "赤", color: "#ff5a5a" },
+  { name: "青", color: "#5aa9ff" },
+  { name: "黄", color: "#ffd84a" },
+  { name: "緑", color: "#6be36b" },
+];
+const nameOf = (id: number): string => PLAYERS[id]?.name ?? "?";
+
+const FEED_LINES = 4;
+const FEED_MS = 5000;
 
 export type Screen = "title" | "playing" | "paused";
+
+export type StartOptions = {
+  humans: number;
+  /** 足りない分を自動操作で埋めて、4 人にする */
+  fillsWithBots: boolean;
+};
 
 export type HudState = {
   screen: Screen;
   world: World | null;
-  /** 今操作しているキャラクター */
-  myId: number;
-};
-
-export type HudActions = {
-  onStart: () => void;
-  /** 武器の追加の候補を選んだ(添字) */
-  onChoose: (index: number) => void;
+  isKeyDown: (code: string) => boolean;
 };
 
 export type Hud = {
+  addEvents(events: readonly GameEvent[]): void;
+  reset(): void;
   update(state: HudState): void;
 };
 
-const CIRCLE_NAMES: Record<CircleSize, string> = {
-  small: "小",
-  medium: "中",
-  large: "大",
-};
-
-const secondsOf = (ticks: number): string =>
-  String(Math.max(0, Math.ceil(ticks / TICK_RATE)));
-
-const names = (world: World, ids: readonly number[]): string =>
-  ids.length === 0 ? "なし" : ids.map((id) => playerName(id)).join("・");
-
-const HOW_TO_PLAY = [
-  "自分の武器だけ見えない。他人の武器は見える",
-  "時間切れで円の中にいた人が戦う。戦闘中は円にフェンスが立ち、外へは出られない",
-  "移動: WASD・矢印 ・ 攻撃(戦闘中): Space・J ・ 操作するキャラを替える: Tab",
-];
-
-/** 上の表示(ラウンドと残り時間) */
-function topText(world: World): string {
-  const phase = world.phase;
-  const round = `ラウンド ${String(world.round)}`;
-  switch (phase.kind) {
-    case "positioning":
-      return `${round}  位置取り 残り ${secondsOf(phase.ticksLeft)} 秒  時間切れで円の中にいた人が戦う`;
-    case "reveal":
-      return `${round}  ${CIRCLE_NAMES[phase.size]}の円`;
-    case "combat":
-      return `${round}  戦闘 ${secondsOf(phase.elapsed)} 秒`;
-    case "result":
-      return `${round}  結果`;
-    case "choice":
-      return `${round}  武器の追加`;
-    case "matchOver":
-      return "試合終了";
+/** 誰のせいかを、名指しで言う。いじれるように */
+function describe(event: GameEvent): string | null {
+  if (event.kind === "revived") {
+    return `${nameOf(event.byId)}が${nameOf(event.playerId)}を起こした`;
   }
+  if (event.kind !== "playerDown") return null;
+  const victim = nameOf(event.playerId);
+  const { cause } = event;
+  if (cause.kind === "enemy") return `${victim}が群れに飲まれた`;
+  const culprit = cause.byId === event.playerId ? "自分" : nameOf(cause.byId);
+  const partner =
+    cause.withPlayerId === null ? "敵" : nameOf(cause.withPlayerId);
+  return `${victim}、${culprit}の爆弾で${partner}と激突`;
 }
 
-/** 真ん中に出す知らせ。同じ中身なら作り直さない(ボタンを押せるように) */
-function overlayOf(
-  world: World,
-  myId: number,
-  actions: HudActions,
-): { key: string; build: (root: HTMLElement) => void } | null {
-  const phase = world.phase;
-  const me = world.players[myId];
-  switch (phase.kind) {
-    case "positioning":
-      return null;
-    case "reveal": {
-      const fighters = world.players.filter((p) => p.role === "fighter");
-      const mine = me === undefined ? "" : WEAPONS[me.weapon].label;
-      return {
-        key: `reveal-${String(world.round)}`,
-        build: (root) => {
-          element("div", "hud-big", root, `${CIRCLE_NAMES[phase.size]}の円!`);
-          element(
-            "div",
-            "",
-            root,
-            `戦う人: ${names(
-              world,
-              fighters.map((p) => p.id),
-            )}`,
-          );
-          element("div", "", root, `あなたの武器は「${mine}」`);
-        },
-      };
-    }
-    case "combat":
-      return null;
-    case "result": {
-      const lines = world.players
-        .filter((p) => phase.deltas[p.id] !== 0)
-        .map((p) => {
-          const delta = phase.deltas[p.id] ?? 0;
-          return `${playerName(p.id)} ${delta > 0 ? "+" : ""}${String(delta)}`;
-        });
-      return {
-        key: `result-${String(world.round)}`,
-        build: (root) => {
-          element(
-            "div",
-            "hud-big",
-            root,
-            phase.winnerId === null
-              ? "勝者なし"
-              : `${playerName(phase.winnerId)} の勝ち!`,
-          );
-          element(
-            "div",
-            "",
-            root,
-            lines.length === 0 ? "得点の変化なし" : lines.join("  "),
-          );
-        },
-      };
-    }
-    case "choice": {
-      if (phase.winnerId !== myId) {
-        return {
-          key: `choice-wait-${String(world.round)}`,
-          build: (root) => {
-            element(
-              "div",
-              "",
-              root,
-              `${playerName(phase.winnerId)} が山札に武器を追加しています…`,
-            );
-          },
-        };
-      }
-      return {
-        key: `choice-${String(world.round)}`,
-        build: (root) => {
-          element("div", "", root, "山札に追加する武器を選ぶ(1〜3)");
-          const row = element("div", "button-row", root);
-          phase.candidates.forEach((weapon, index) => {
-            button(
-              row,
-              `${String(index + 1)}. ${WEAPONS[weapon].label}`,
-              () => {
-                actions.onChoose(index);
-              },
-            );
-          });
-        },
-      };
-    }
-    case "matchOver":
-      return {
-        key: "matchOver",
-        build: (root) => {
-          element(
-            "div",
-            "hud-big",
-            root,
-            `優勝: ${names(world, phase.championIds)}`,
-          );
-          const row = element("div", "button-row", root);
-          button(row, "もう一度(Enter)", actions.onStart);
-        },
-      };
-  }
+function describeResult({ players }: World): string {
+  return players
+    .map(({ id, stats }) =>
+      [
+        nameOf(id),
+        `倒した敵 ${String(stats.enemiesDowned).padStart(3)}`,
+        `倒した仲間 ${String(stats.friendsDowned).padStart(2)}`,
+        `起こした ${String(stats.revives).padStart(2)}`,
+        `倒れた ${String(stats.downs).padStart(2)}`,
+      ].join("  "),
+    )
+    .join("\n");
 }
 
-/** タイトル・試合中の表示・結果の画面(DOM) */
-export function createHud(root: HTMLElement, actions: HudActions): Hud {
-  const top = element("div", "hud-top", root);
-  const scores = element("div", "hud-scores", root);
-  const guide = element("div", "hud-guide", root);
+export function createHud(
+  root: HTMLElement,
+  onStart: (options: StartOptions) => void,
+): Hud {
+  const timer = element("div", "hud-timer", root);
+  const feed = element("div", "hud-feed", root);
   const overlay = element("div", "hud-overlay", root);
-  let overlayKey = "";
 
-  const showOverlay = (
-    key: string,
-    build: ((target: HTMLElement) => void) | null,
-  ): void => {
-    if (key === overlayKey) return;
-    overlayKey = key;
-    overlay.replaceChildren();
-    overlay.hidden = build === null;
-    build?.(overlay);
-  };
+  const title = element("div", "", overlay);
+  element("div", "hud-big", title, "2 分間、生き残れ");
+  const rules = [
+    "爆弾を転がして、敵を吹き飛ばせ。壁では跳ね返る",
+    "飛んだ先で誰かにぶつかると、敵も味方も倒れる",
+    "倒れた仲間は、触れば起きる。全員倒れたら終わり",
+  ];
+  element("div", "hud-rules", title, rules.join("\n"));
+  const keyTable = element("div", "hud-keys", title);
+  const keyCells = KEYS.flatMap((keys, id) => {
+    const row = element("div", "hud-key-row", keyTable);
+    row.style.color = PLAYERS[id]?.color ?? "";
+    element("span", "", row, nameOf(id));
+    return [
+      { code: keys.turn, label: `${keys.turnLabel} 回る` },
+      { code: keys.fire, label: `${keys.fireLabel} 爆弾` },
+    ].map(({ code, label }) => ({
+      code,
+      el: element("span", "hud-key", row, label),
+    }));
+  });
+  element(
+    "div",
+    "hud-note",
+    title,
+    "押すと光る。全員で同時に押して、光らないキーがないか確かめる",
+  );
+
+  const result = element("div", "", overlay);
+  const resultTitle = element("div", "hud-big", result);
+  const resultTable = element("div", "hud-rules", result);
+
+  const controls = element("div", "", overlay);
+  const fillLabel = element("label", "hud-fill", controls);
+  const fill = element("input", "", fillLabel);
+  fill.type = "checkbox";
+  fill.checked = true;
+  fillLabel.append(" 足りない人数を自動操作で埋める");
+  const buttons = element("div", "button-row", controls);
+  for (let humans = 1; humans <= MAX_PLAYERS; humans++) {
+    const start = button(buttons, `${String(humans)} 人で遊ぶ`, () => {
+      // 焦点が残ると、次の Enter がこのボタンを押してしまう
+      start.blur();
+      onStart({ humans, fillsWithBots: fill.checked });
+    });
+  }
+  const note = element("div", "hud-note", controls);
+
+  const paused = element("div", "hud-big", overlay, "一時停止中");
 
   return {
-    update({ screen, world, myId }) {
-      if (screen === "title" || world === null) {
-        top.hidden = scores.hidden = guide.hidden = true;
-        showOverlay("title", (target) => {
-          element("div", "hud-big", target, "見えない武器のチキンレース(試作)");
-          for (const line of HOW_TO_PLAY) element("div", "", target, line);
-          const row = element("div", "button-row", target);
-          button(row, "1 人で試す(Enter)", actions.onStart);
-        });
-        return;
+    addEvents(events) {
+      for (const event of events) {
+        const text = describe(event);
+        if (text === null) continue;
+        const line = element("div", "", feed, text);
+        setTimeout(() => {
+          line.remove();
+        }, FEED_MS);
+        while (feed.childElementCount > FEED_LINES) feed.firstChild?.remove();
       }
-      top.hidden = scores.hidden = guide.hidden = false;
-      top.textContent = screen === "paused" ? "一時停止中" : topText(world);
-      scores.textContent = world.players
-        .map(
-          (p) =>
-            `${p.id === myId ? "▶" : " "}${playerName(p.id)} ${String(p.score)} 点`,
-        )
-        .join("\n");
-      guide.textContent = HOW_TO_PLAY[2] ?? "";
-      const next = overlayOf(world, myId, actions);
-      showOverlay(next?.key ?? "none", next?.build ?? null);
+    },
+    reset() {
+      feed.replaceChildren();
+    },
+    update({ screen, world, isKeyDown }) {
+      const isOver = world !== null && world.outcome !== "playing";
+      const isTitle = screen === "title";
+      timer.hidden = world === null;
+      if (world !== null) {
+        const left = world.config.match.durationTicks - world.tick;
+        timer.textContent = String(Math.ceil(left / TICK_RATE));
+      }
+      overlay.hidden = screen === "playing" && !isOver;
+      title.hidden = !isTitle;
+      result.hidden = !isOver;
+      controls.hidden = !isTitle && !isOver;
+      paused.hidden = screen !== "paused" || isOver;
+      note.textContent = isOver ? "Enter で、同じ人数でもう 1 回" : "";
+      if (isOver) {
+        const lasted = String(Math.floor(world.tick / TICK_RATE));
+        resultTitle.textContent =
+          world.outcome === "won" ? "生き残った!" : `全滅… ${lasted} 秒もった`;
+        resultTable.textContent = describeResult(world);
+      }
+      if (isTitle) {
+        for (const { code, el } of keyCells) {
+          el.classList.toggle("is-down", isKeyDown(code));
+        }
+      }
     },
   };
 }

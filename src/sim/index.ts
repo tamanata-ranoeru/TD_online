@@ -1,20 +1,17 @@
-export { createBot, type Bot } from "./bot";
-export { canAct } from "./combat";
+export { botInput } from "./bot";
 export { defaultConfig, type SimConfig } from "./config";
-export { distance, directionTo } from "./geometry";
 export { worldHash } from "./hash";
 export { createRng, type Rng } from "./rng";
-export { chooseWeapon, circleRadius } from "./round";
 export type {
-  Attack,
-  Circle,
-  CircleSize,
+  Body,
+  Bomb,
+  DownCause,
+  Enemy,
   GameEvent,
-  Phase,
+  Outcome,
   Player,
   PlayerInput,
   Point,
-  Role,
   World,
 } from "./types";
 export { NO_INPUT, createWorld, step } from "./world";

@@ -20,8 +20,3 @@ export function button(
   el.addEventListener("click", onClick);
   return el;
 }
-
-/** プレイヤーの呼び名。スカーフの色で呼ぶ(STYLE_GUIDE.md) */
-const NAMES = ["赤", "青", "黄", "緑"];
-export const playerName = (id: number): string =>
-  NAMES[id % NAMES.length] ?? String(id);
