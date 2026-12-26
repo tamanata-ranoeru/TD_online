@@ -37,9 +37,9 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
   ```ts
   type GameEvent =
-    | { kind: "hit"; attackerId: PlayerId; targetId: PlayerId; pushX: number; pushY: number; tick: number }
-    | { kind: "eliminated"; playerId: PlayerId; reason: "attack" | "outOfCircle"; tick: number }
-    | { kind: "circleChosen"; size: "large" | "medium" | "small"; insideIds: PlayerId[]; tick: number };
+    | { kind: "enemyHit"; attackerId: PlayerId; enemyId: EnemyId; damage: number; tick: number }
+    | { kind: "playerDown"; playerId: PlayerId; tick: number }
+    | { kind: "raceEnded"; escapedIds: PlayerId[]; enemyLevel: number; tick: number };
   ```
 
 - `enum` は使わず、文字列リテラルの共用体か `as const` のオブジェクトにする
@@ -68,7 +68,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 同じ入力から同じ結果を出す
 
-テストと試合の記録の再現のため(`docs/ARCHITECTURE.md`)。ブラウザどうしで結果をそろえるためではない(そろえるものはホストが決めて配る)。
+テストと試合の記録の再現のため(`docs/ARCHITECTURE.md`)。敵の動きを、共通のシードから各端末で同じに計算するためでもある。勝ち負けや得点は、計算をそろえるのではなく、ホストが決めて配る。
 
 - 時間は固定の刻み(tick)で進める。`Date.now()` や `requestAnimationFrame` の経過時間をシミュレーションに使わない
 - 乱数は `Math.random()` を使わず、シード付きの乱数を使う
@@ -76,7 +76,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 数値をコードに直接書かない
 
-- 調整しうる数値(速さ・時間・武器の性能・円の大きさ・得点など)は `src/data/` に置き、名前を付けて使う
+- 調整しうる数値(速さ・時間・武器の性能・敵の数・得点など)は `src/data/` に置き、名前を付けて使う
 - コードに直接書いてよいのは、0・1 や配列の添字のように意味が自明なものだけ
 
 ### 通信
@@ -84,8 +84,8 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 - 送るメッセージは判別共用体で定義し、1 か所(`src/net/messages.ts`)にまとめる
 - 送るメッセージは `docs/NETWORK.md` の一覧に従う。一覧にないものを足すときは、先に一覧を直す
 - 誰が決めるかは `docs/ARCHITECTURE.md` に従う
-  - 本人が決めるもの(自分の位置)は、ホストは確かめずにそのまま受け入れる
-  - ホストが決めるもの(武器・当たり判定・円の中にいたか・得点)は、ホストが判定する。これはルールどおりに決めるためで、チート対策ではない
+  - 本人が決めるもの(自分の位置・被弾・敵に当てたこと)は、ホストは確かめずにそのまま受け入れる
+  - ホストが決めるもの(武器の配布・脱出した人・敵レベル・ボスの体力・クリアか失敗か・得点)は、ホストが判定する。これはルールどおりに決めるためで、チート対策ではない
 - チートは防がない。友達同士で遊ぶ前提なので、不正な報告を見つける仕組みは作らない
 
 ## テスト
