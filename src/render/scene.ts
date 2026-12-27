@@ -14,7 +14,13 @@ import { drawPlayer } from "./player";
 import { uprightBox } from "./shapes";
 
 /** 爆発で画面が揺れる大きさ。倒した数で大きくなり、続けて起きても max を超えない */
-const SHAKE = { base: 1.2, perKill: 0.35, max: 5, decayPerSecond: 16 };
+const SHAKE = {
+  base: 1.2,
+  perKill: 0.35,
+  perRam: 0.8,
+  max: 5,
+  decayPerSecond: 16,
+};
 /** 爆発で倒した数を出すのは、これ以上のとき */
 const KILLS_TO_SHOW = 4;
 /** 転がった跡を残す間隔(秒) */
@@ -116,8 +122,9 @@ export function createScene(app: Application): Scene {
       case "bounced":
         effects.addBurst(x, y, 0xffffff, 4, 10);
         return;
-      case "knocked":
-        effects.addBurst(x, y, colorOf(event.playerId), 3, 12);
+      case "rammed":
+        shake = Math.min(SHAKE.max, shake + SHAKE.perRam);
+        addRing(event, colorOf(event.playerId), 3, 14, 0.15);
         return;
       case "clashed":
         addRing(event, 0xffffff, 4, 18, 0.2);
@@ -174,13 +181,11 @@ export function createScene(app: Application): Scene {
     for (const enemy of world.enemies) {
       const at = placeOf(enemy, alpha);
       const r = enemy.radius;
-      const isKnocked = enemy.knocked > 0;
       uprightBox(g, at, -r, -r, r * 2, r * 2, tilt)
-        .fill(isKnocked ? 0xe9dcff : ENEMY)
+        .fill(ENEMY)
         .stroke({ color: 0x3b2458, width: 1 });
-      const eye = isKnocked ? 1 : 2;
-      uprightBox(g, at, -3, -2, 2, eye, tilt).fill(0x20122f);
-      uprightBox(g, at, 1, -2, 2, eye, tilt).fill(0x20122f);
+      uprightBox(g, at, -3, -2, 2, 2, tilt).fill(0x20122f);
+      uprightBox(g, at, 1, -2, 2, 2, tilt).fill(0x20122f);
     }
   };
 

@@ -8,9 +8,6 @@ export type Body = Point & {
   /** 1 tick 前の位置。描画が間をなめらかにつなぐため */
   prevX: number;
   prevY: number;
-  /** 転がる、または弾かれている速さ。歩いている間は 0 */
-  vx: number;
-  vy: number;
   radius: number;
 };
 
@@ -32,6 +29,9 @@ export type PlayerMode = "walking" | "rolling" | "down" | "lit";
 
 export type Player = Body & {
   id: number;
+  /** 転がる速さ。歩いている間は 0 */
+  vx: number;
+  vy: number;
   mode: PlayerMode;
   /** 向き。次に爆発したときに転がる方向 */
   angle: number;
@@ -59,8 +59,6 @@ export type Player = Body & {
 export type Enemy = Body & {
   id: number;
   type: EnemyType;
-  /** 弾かれて、歩き出すまでの残り時間 */
-  knocked: number;
 };
 
 /** 次の群れ。x, y は画面の端の、現れる場所 */
@@ -84,8 +82,8 @@ export type GameEvent = Point &
     | { kind: "fizzled"; playerId: number }
     /** 壁や柱で跳ね返った */
     | { kind: "bounced" }
-    /** 敵を弾いた */
-    | { kind: "knocked"; playerId: number }
+    /** 転がる体で敵を倒した。enemyDown も一緒に出る */
+    | { kind: "rammed"; playerId: number }
     /** 味方どうしがぶつかった */
     | { kind: "clashed" }
     | { kind: "enemyDown"; byId: number }

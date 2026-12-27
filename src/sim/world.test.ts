@@ -48,7 +48,6 @@ function stillWorld(playerCount: number): World {
     friendMinSpeed: 2,
   };
   config.rekindle.fuseTicks = 3;
-  config.knock = { speedRatio: 1, minSpeed: 3, keepPerTick: 0.9, ticks: 10 };
   Object.assign(config.enemies.walker, {
     radius: 5,
     speedStart: 0,
@@ -72,10 +71,7 @@ function addEnemy(world: World, x: number, y: number): Enemy {
     y,
     prevX: x,
     prevY: y,
-    vx: 0,
-    vy: 0,
     radius: 5,
-    knocked: 0,
   };
   world.enemies.push(enemy);
   return enemy;
@@ -197,16 +193,29 @@ describe("爆発と転がり", () => {
     expect(player(other, 0).vx).toBeLessThan(0);
   });
 
-  it("敵に当たると弾いて遅くなり、倒しも倒れもしない", () => {
+  it("転がって敵に当たると、敵を倒して遅くなり、自分は倒れない", () => {
     const world = stillWorld(1);
     put(world, 0, 200, 200);
-    const enemy = addEnemy(world, 240, 200);
+    addEnemy(world, 240, 200);
     step(world, [FIRE]);
     const events = run(world, 14);
-    expect(kindsOf(events)).toEqual(["knocked"]);
-    expect(enemy.x).toBeGreaterThan(245);
+    expect(kindsOf(events)).toEqual(["rammed", "enemyDown"]);
+    expect(world.enemies).toHaveLength(0);
+    expect(player(world, 0).stats.enemiesDowned).toBe(1);
     expect(player(world, 0).mode).not.toBe("down");
     expect(player(world, 0).vx).toBeLessThan(2);
+  });
+
+  it("仲間の爆風で転がされた人も、当たった敵を倒す", () => {
+    const world = stillWorld(2);
+    put(world, 0, 200, 200, Math.PI);
+    put(world, 1, 220, 200);
+    addEnemy(world, 250, 200);
+    step(world, [FIRE]);
+    run(world, 14);
+    expect(world.enemies).toHaveLength(0);
+    expect(player(world, 1).stats.enemiesDowned).toBe(1);
+    expect(player(world, 1).charges).toBe(3);
   });
 
   it("味方にぶつかると、相手が転がり、自分は遅くなる", () => {

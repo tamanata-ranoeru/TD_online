@@ -51,10 +51,7 @@ function spawnWave(world: World): void {
       y: spawnY,
       prevX: spawnX,
       prevY: spawnY,
-      vx: 0,
-      vy: 0,
       radius,
-      knocked: 0,
     });
   }
 }

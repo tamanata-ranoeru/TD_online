@@ -18,19 +18,10 @@ function separate(a: Enemy, b: Enemy): void {
   b.y -= (out.y * overlap) / 2;
 }
 
-/** いちばん近い、火のついている人へ向かう。弾かれている間は滑る */
+/** いちばん近い、火のついている人へ向かう */
 export function updateEnemies(world: World): void {
-  const { keepPerTick } = world.config.knock;
   const targets = world.players.filter(isUp);
   for (const enemy of world.enemies) {
-    if (enemy.knocked > 0) {
-      enemy.knocked -= 1;
-      enemy.x += enemy.vx;
-      enemy.y += enemy.vy;
-      enemy.vx *= keepPerTick;
-      enemy.vy *= keepPerTick;
-      continue;
-    }
     const target = nearest(enemy, targets);
     if (target === null) continue;
     const { speedStart, speedEnd } = world.config.enemies[enemy.type];

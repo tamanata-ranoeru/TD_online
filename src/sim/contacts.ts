@@ -1,24 +1,27 @@
 import { rekindle } from "./explosion";
 import { directionTo, distance, isTouching } from "./geometry";
 import { pushPlayer, speedOf, stopRolling } from "./roll";
-import type { Enemy, Player, World } from "./types";
+import type { Player, World } from "./types";
 
 /** 火がついていて、自分で動ける */
 export const isUp = (player: Player): boolean =>
   player.mode === "walking" || player.mode === "rolling";
 
-function knockEnemy(world: World, player: Player, enemy: Enemy): void {
-  const { speedRatio, minSpeed, ticks } = world.config.knock;
+/** 転がる体で、触れた敵をすべて倒す。1 匹ごとに遅くなる */
+function ramEnemies(world: World, player: Player): void {
   const { enemyKeep } = world.config.roll;
-  const out = directionTo(player, enemy, { x: 1, y: 0 });
-  const speed = Math.max(minSpeed, speedOf(player) * speedRatio);
-  enemy.vx = out.x * speed;
-  enemy.vy = out.y * speed;
-  enemy.knocked = ticks;
-  player.vx *= enemyKeep;
-  player.vy *= enemyKeep;
-  const { x, y } = enemy;
-  world.events.push({ kind: "knocked", x, y, playerId: player.id });
+  const hit = new Set(
+    world.enemies.filter((enemy) => isTouching(player, enemy)),
+  );
+  if (hit.size === 0) return;
+  for (const { x, y } of hit) {
+    player.vx *= enemyKeep;
+    player.vy *= enemyKeep;
+    world.events.push({ kind: "rammed", x, y, playerId: player.id });
+    world.events.push({ kind: "enemyDown", x, y, byId: player.id });
+  }
+  player.stats.enemiesDowned += hit.size;
+  world.enemies = world.enemies.filter((enemy) => !hit.has(enemy));
 }
 
 function downPlayer(world: World, player: Player): void {
@@ -32,22 +35,18 @@ function downPlayer(world: World, player: Player): void {
   world.events.push({ kind: "playerDown", x, y, playerId: player.id, byId });
 }
 
-/** 転がっていれば敵を弾き、歩いていれば火が消える */
+/** 転がっていれば敵を倒し、歩いていれば火が消える */
 export function touchEnemies(world: World): void {
   const { hurtInset } = world.config.player;
   for (const player of world.players) {
     if (player.mode === "rolling") {
-      for (const enemy of world.enemies) {
-        if (enemy.knocked > 0 || !isTouching(player, enemy)) continue;
-        knockEnemy(world, player, enemy);
-      }
+      ramEnemies(world, player);
       if (speedOf(player) < world.config.roll.stopSpeed) {
         stopRolling(world, player);
       }
     } else if (player.mode === "walking" && player.grace === 0) {
       const isCaught = world.enemies.some(
         (enemy) =>
-          enemy.knocked === 0 &&
           distance(player, enemy) <= player.radius + enemy.radius - hurtInset,
       );
       if (isCaught) downPlayer(world, player);

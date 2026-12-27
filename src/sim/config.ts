@@ -3,7 +3,6 @@ import {
   ASSIST,
   ENEMIES,
   EXPLOSION,
-  KNOCK,
   MATCH,
   PLAYER,
   REKINDLE,
@@ -19,7 +18,6 @@ const DEFAULT_CONFIG = {
   roll: ROLL,
   rekindle: REKINDLE,
   enemies: ENEMIES,
-  knock: KNOCK,
   wave: WAVE,
   match: MATCH,
 };

@@ -1,5 +1,5 @@
 import { clamp, directionTo, distance } from "./geometry";
-import type { Body, World } from "./types";
+import type { Body, Player, World } from "./types";
 
 /** 壁の内側に収める */
 export function clampToArena(world: World, body: Body): void {
@@ -21,7 +21,7 @@ export function pushOutOfPillars(world: World, body: Body): void {
 }
 
 /** 壁と柱で跳ね返す。跳ね返ったら true */
-export function bounceOffWalls(world: World, body: Body): boolean {
+export function bounceOffWalls(world: World, body: Player): boolean {
   const { width, height, wall, pillars } = world.config.arena;
   const { wallKeep } = world.config.roll;
   const min = wall + body.radius;
