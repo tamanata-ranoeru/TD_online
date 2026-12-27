@@ -5,10 +5,14 @@ import { worldHash } from "./hash";
 import type { Enemy, PlayerInput, World } from "./types";
 import { NO_INPUT, createWorld, step } from "./world";
 
-const FIRE: PlayerInput = { x: 0, y: 0, isFirePressed: true };
-const RIGHT: PlayerInput = { x: 1, y: 0, isFirePressed: false };
-const UP: PlayerInput = { x: 0, y: -1, isFirePressed: false };
-const UP_RIGHT: PlayerInput = { x: 1, y: -1, isFirePressed: false };
+const FIRE: PlayerInput = { turn: 0, isForward: false, isFirePressed: true };
+const FORWARD: PlayerInput = { turn: 0, isForward: true, isFirePressed: false };
+const TURN_LEFT: PlayerInput = {
+  turn: -1,
+  isForward: false,
+  isFirePressed: false,
+};
+const TURN_RIGHT: PlayerInput = { ...TURN_LEFT, turn: 1 };
 
 /** 群れが出ず、敵が歩かず、柱のない世界。数値はテストの中で決める */
 function stillWorld(playerCount: number): World {
@@ -17,11 +21,14 @@ function stillWorld(playerCount: number): World {
   Object.assign(config.player, {
     radius: 5,
     walkSpeed: 1,
+    turnSpeed: 0.1,
+    turnStartRatio: 0.5,
+    turnRampTicks: 2,
     hurtInset: 0,
     graceTicks: 3,
     blameTicks: 20,
   });
-  config.assist = { bufferTicks: 4, diagonalHoldTicks: 3, lateAimTicks: 3 };
+  config.assist = { bufferTicks: 4 };
   config.explosion = {
     radius: 30,
     rechargeMode: "single",
@@ -101,58 +108,62 @@ function put(world: World, id: number, x: number, y: number, angle = 0): void {
   Object.assign(player(world, id), { x, y, angle });
 }
 
-describe("歩く", () => {
-  it("押した方向へすぐ進み、離すと止まる。斜めも同じ速さ", () => {
+describe("回る、進む", () => {
+  it("前を押している間だけ、向いているほうへ進む", () => {
     const world = stillWorld(1);
     const me = player(world, 0);
-    put(world, 0, 200, 200);
-    step(world, [UP_RIGHT]);
-    expect(Math.hypot(me.x - 200, me.y - 200)).toBeCloseTo(1);
-    const { x, y } = me;
+    put(world, 0, 200, 200, Math.PI / 2);
+    step(world, [FORWARD]);
+    expect(me.x).toBeCloseTo(200);
+    expect(me.y).toBeCloseTo(201);
     step(world, [NO_INPUT]);
-    expect(me).toMatchObject({ x, y });
+    expect(me.y).toBeCloseTo(201);
   });
 
-  it("斜めから片方のキーを先に離しても、少しの間は向きが変わらない", () => {
+  it("押している間だけ回り、離すとすぐ止まる", () => {
     const world = stillWorld(1);
     const me = player(world, 0);
-    step(world, [UP_RIGHT]);
-    run(world, 3, [RIGHT]);
-    expect(me.angle).toBeCloseTo(-Math.PI / 4);
-    step(world, [RIGHT]);
-    expect(me.angle).toBeCloseTo(0);
+    step(world, [TURN_LEFT]);
+    expect(me.angle).toBeLessThan(0);
+    const { angle } = me;
+    run(world, 5);
+    expect(me.angle).toBe(angle);
+  });
+
+  it("押し始めは遅く、押し続けると速く回る。切り返すと、また遅くなる", () => {
+    const world = stillWorld(1);
+    const me = player(world, 0);
+    step(world, [TURN_RIGHT]);
+    expect(me.angle).toBeCloseTo(0.05);
+    run(world, 2, [TURN_RIGHT]);
+    const { angle } = me;
+    step(world, [TURN_RIGHT]);
+    expect(me.angle - angle).toBeCloseTo(0.1);
+    step(world, [TURN_LEFT]);
+    expect(me.angle - angle).toBeCloseTo(0.05);
+  });
+
+  it("転がっている間に回ると、道筋も曲がる", () => {
+    const world = stillWorld(1);
+    put(world, 0, 200, 200);
+    step(world, [FIRE]);
+    run(world, 5, [TURN_RIGHT]);
+    expect(player(world, 0).vy).toBeGreaterThan(0);
   });
 });
 
 describe("爆発と転がり", () => {
-  it("爆風の中の敵だけが死に、自分は押した方向へ転がる", () => {
+  it("爆風の中の敵だけが死に、自分は向いているほうへ転がる", () => {
     const world = stillWorld(1);
-    put(world, 0, 200, 200);
+    put(world, 0, 200, 200, -Math.PI / 2);
     addEnemy(world, 180, 200);
     addEnemy(world, 100, 200);
-    step(world, [{ ...UP, isFirePressed: true }]);
+    step(world, [FIRE]);
     const me = player(world, 0);
     expect(world.enemies).toHaveLength(1);
     expect(me.mode).toBe("rolling");
     expect(me.x).toBeCloseTo(200);
     expect(me.y).toBeCloseTo(196);
-  });
-
-  it("方向を押していなければ、向いているほうへ転がる", () => {
-    const world = stillWorld(1);
-    put(world, 0, 200, 200, Math.PI);
-    step(world, [FIRE]);
-    expect(player(world, 0).x).toBeCloseTo(196);
-  });
-
-  it("爆発の直後に方向を押しても、そちらへ転がり直す", () => {
-    const world = stillWorld(1);
-    put(world, 0, 200, 200);
-    step(world, [FIRE]);
-    step(world, [UP]);
-    const me = player(world, 0);
-    expect(me.vx).toBeCloseTo(0);
-    expect(me.vy).toBeLessThan(-3);
   });
 
   it("味方は死なず、爆発の中心から遠ざかる方向へ転がる", () => {
@@ -264,7 +275,7 @@ describe("火が消える、つき直す", () => {
     step(world, []);
     expect(me.mode).toBe("down");
     const { x } = me;
-    run(world, 5, [{ ...RIGHT, isFirePressed: true }]);
+    run(world, 5, [{ ...FORWARD, isFirePressed: true }]);
     expect(me.x).toBe(x);
   });
 
@@ -281,10 +292,10 @@ describe("火が消える、つき直す", () => {
 
   it("仲間の爆風で遠ざかるほうへ転がり、止まったところで爆発して起き上がる", () => {
     const world = stillWorld(2);
-    put(world, 0, 200, 200);
+    put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
     player(world, 1).mode = "down";
-    step(world, [{ x: -1, y: 0, isFirePressed: true }]);
+    step(world, [FIRE]);
     expect(player(world, 1).mode).toBe("lit");
     const events = run(world, 40);
     expect(kindsOf(events)).toEqual(
@@ -297,11 +308,11 @@ describe("火が消える、つき直す", () => {
 
   it("転がった先で敵に当たると、そこで爆発して敵を倒す", () => {
     const world = stillWorld(2);
-    put(world, 0, 200, 200);
+    put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
     player(world, 1).mode = "down";
     addEnemy(world, 255, 200);
-    step(world, [{ x: -1, y: 0, isFirePressed: true }]);
+    step(world, [FIRE]);
     run(world, 12);
     expect(world.enemies).toHaveLength(0);
     expect(player(world, 1).stats.enemiesDowned).toBe(1);
@@ -309,11 +320,11 @@ describe("火が消える、つき直す", () => {
 
   it("転がった先で別の仲間に当たると、爆発でその人も転がす", () => {
     const world = stillWorld(3);
-    put(world, 0, 200, 200);
+    put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
     put(world, 2, 260, 200);
     player(world, 1).mode = "down";
-    step(world, [{ x: -1, y: 0, isFirePressed: true }]);
+    step(world, [FIRE]);
     run(world, 14);
     expect(player(world, 2).mode).toBe("rolling");
     expect(player(world, 2).x).toBeGreaterThan(262);
@@ -329,9 +340,9 @@ describe("火が消える、つき直す", () => {
 
   it("仲間に転がされてすぐ倒れたら、その仲間のせいになる", () => {
     const world = stillWorld(2);
-    put(world, 0, 200, 200);
+    put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
-    step(world, [{ x: -1, y: 0, isFirePressed: true }]);
+    step(world, [FIRE]);
     while (player(world, 1).mode === "rolling") step(world, []);
     run(world, 3);
     addEnemy(world, player(world, 1).x, 200);

@@ -62,7 +62,6 @@ export function explode(world: World, player: Player): void {
   player.buffer = 0;
   player.blame = null;
   player.mode = "rolling";
-  player.lateAim = world.config.assist.lateAimTicks;
   setVelocity(player, player.angle, world.config.roll.startSpeed);
 }
 

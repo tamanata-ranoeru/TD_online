@@ -37,8 +37,10 @@ export type Player = Body & {
   mode: PlayerMode;
   /** 向き。次に爆発したときに転がる方向 */
   angle: number;
-  /** 斜めから離しかけている時間。長く続いたら、向きを変える */
-  diagonalHold: number;
+  /** 1 tick 前の向き */
+  prevAngle: number;
+  /** 同じ向きに回り続けている時間。右回りは正、左回りは負 */
+  turning: number;
   /** 爆発のボタンを覚えておく残り時間 */
   buffer: number;
   /** 今すぐ出せる爆発の数 */
@@ -48,8 +50,6 @@ export type Player = Body & {
   /** 次の 1 回が溜まるまでの残り時間と、その始まりの長さ */
   recharge: number;
   rechargeTotal: number;
-  /** 転がる方向を、まだ選び直せる残り時間 */
-  lateAim: number;
   /** 倒れない時間の残り */
   grace: number;
   /** 火がついてからの時間 */
@@ -72,9 +72,10 @@ export type Enemy = Body & {
 export type NextWave = Point & { tick: number };
 
 export type PlayerInput = {
-  /** 押している方向。それぞれ -1、0、1 */
-  x: number;
-  y: number;
+  /** 回る向き。左は -1、右は 1、回らなければ 0 */
+  turn: number;
+  /** 向いているほうへ歩く */
+  isForward: boolean;
   /** この tick に爆発のボタンを押したか */
   isFirePressed: boolean;
 };

@@ -30,7 +30,7 @@ export const ROLL = {
   stopSpeed: perSecond(50),
   /** 1 tick ごとに残る速さの割合。何にも当たらなければ 0.8 秒ほどで止まる */
   keepPerTick: Math.exp(perSecond(-2)),
-  /** 方向を押している間に曲がる速さ(ラジアン) */
+  /** 回るキーを押している間に、転がる道筋が曲がる速さ(ラジアン) */
   steerSpeed: perSecond((110 * Math.PI) / 180),
   /** 壁や柱で跳ね返ったときに残る速さの割合 */
   wallKeep: 0.92,

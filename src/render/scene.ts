@@ -4,12 +4,15 @@ import {
   maxCharges,
   type Body,
   type GameEvent,
+  type Player,
   type Point,
   type World,
 } from "../sim";
+import { createCamera } from "./camera";
 import { ENEMY, FLAME, FLAME_CORE, FLOOR, WALL, colorOf } from "./colors";
 import { createEffects } from "./effects";
 import { drawPlayer } from "./player";
+import { uprightBox } from "./shapes";
 
 /** 爆発で画面が揺れる大きさ。倒した数で大きくなり、続けて起きても max を超えない */
 const SHAKE = { base: 1.2, perKill: 0.35, max: 5, decayPerSecond: 16 };
@@ -21,14 +24,25 @@ const TRAIL_GAP = 0.025;
 export type Scene = {
   reset(): void;
   addEvents(events: readonly GameEvent[], world: World): void;
-  /** alpha は次の tick までの進み具合(0〜1)、elapsed は前の描画からの秒数 */
-  draw(world: World | null, alpha: number, elapsed: number): void;
+  /**
+   * alpha は次の tick までの進み具合(0〜1)、elapsed は前の描画からの秒数。
+   * followId の人がいつも上を向くように画面を回す。null なら全体を映して動かさない
+   */
+  draw(
+    world: World | null,
+    alpha: number,
+    elapsed: number,
+    followId: number | null,
+  ): void;
 };
 
 const placeOf = (body: Body, alpha: number): Point => ({
   x: body.prevX + (body.x - body.prevX) * alpha,
   y: body.prevY + (body.y - body.prevY) * alpha,
 });
+
+const angleOf = (player: Player, alpha: number): number =>
+  player.prevAngle + (player.angle - player.prevAngle) * alpha;
 
 export function createScene(app: Application): Scene {
   const root = new Container();
@@ -38,6 +52,7 @@ export function createScene(app: Application): Scene {
   app.stage.addChild(root);
 
   const effects = createEffects(popups);
+  const camera = createCamera();
   let shake = 0;
   let time = 0;
   let trailWait = 0;
@@ -75,7 +90,7 @@ export function createScene(app: Application): Scene {
     effects.addBurst(x, y, FLAME, 8 + kills, radius * (1 + strength * 0.5));
     if (kills >= KILLS_TO_SHOW) {
       const size = Math.min(24, 9 + kills);
-      effects.addPopup(`${String(kills)}匹!`, x, y - 8, 0xffffff, size);
+      effects.addPopup(`${String(kills)}匹!`, x, y, 0xffffff, size);
     }
   };
 
@@ -97,7 +112,7 @@ export function createScene(app: Application): Scene {
         return;
       }
       case "fizzled":
-        effects.addBurst(x, y - 8, 0x8a8f9c, 4, 10);
+        effects.addBurst(x, y, 0x8a8f9c, 4, 10);
         return;
       case "bounced":
         effects.addBurst(x, y, 0xffffff, 4, 10);
@@ -113,7 +128,7 @@ export function createScene(app: Application): Scene {
         return;
       case "playerDown":
         effects.addBurst(x, y, colorOf(event.playerId), 18, 36);
-        effects.addPopup("ぎゃっ", x, y - 12, colorOf(event.playerId), 10);
+        effects.addPopup("ぎゃっ", x, y, colorOf(event.playerId), 10);
         return;
       case "lit":
         addRing(event, colorOf(event.byId), 20, 6, 0.2);
@@ -156,52 +171,72 @@ export function createScene(app: Application): Scene {
     });
   };
 
-  const drawEnemies = (world: World, alpha: number): void => {
+  const drawEnemies = (world: World, alpha: number, tilt: number): void => {
     for (const enemy of world.enemies) {
-      const { x, y } = placeOf(enemy, alpha);
+      const at = placeOf(enemy, alpha);
       const r = enemy.radius;
       const isKnocked = enemy.knocked > 0;
-      g.roundRect(x - r, y - r, r * 2, r * 2, 2)
+      uprightBox(g, at, -r, -r, r * 2, r * 2, tilt)
         .fill(isKnocked ? 0xe9dcff : ENEMY)
         .stroke({ color: 0x3b2458, width: 1 });
       const eye = isKnocked ? 1 : 2;
-      g.rect(x - 3, y - 2, 2, eye).fill(0x20122f);
-      g.rect(x + 1, y - 2, 2, eye).fill(0x20122f);
+      uprightBox(g, at, -3, -2, 2, eye, tilt).fill(0x20122f);
+      uprightBox(g, at, 1, -2, 2, eye, tilt).fill(0x20122f);
     }
+  };
+
+  const drawPlayers = (world: World, alpha: number, tilt: number): void => {
+    const maxStock = maxCharges(world.config);
+    const drawOne = (player: Player): void => {
+      drawPlayer(g, player, placeOf(player, alpha), {
+        angle: angleOf(player, alpha),
+        time,
+        maxCharges: maxStock,
+        tilt,
+      });
+    };
+    // 倒れた人を下に、動いている人を上に描く
+    world.players.filter(({ mode }) => mode === "down").forEach(drawOne);
+    drawEnemies(world, alpha, tilt);
+    world.players.filter(({ mode }) => mode !== "down").forEach(drawOne);
   };
 
   return {
     reset() {
       effects.reset();
+      camera.reset();
       shake = 0;
     },
     addEvents(events, world) {
       for (const event of events) addEvent(event, world);
     },
-    draw(world, alpha, elapsed) {
+    draw(world, alpha, elapsed, followId) {
       time += elapsed;
       g.clear();
       if (world === null) return;
       if (elapsed > 0 && world.outcome === "playing") addTrails(world, elapsed);
+
+      const player = followId === null ? undefined : world.players[followId];
+      const target =
+        player === undefined
+          ? null
+          : {
+              ...placeOf(player, alpha),
+              angle: angleOf(player, alpha),
+              isRolling: player.mode === "rolling" || player.mode === "lit",
+            };
+      const { x, y, rotation, anchor } = camera.update(target, elapsed);
+
       drawArena(world);
-      const max = maxCharges(world.config);
-      // 倒れた人を下に、動いている人を上に描く
-      const isDown = ({ mode }: World["players"][number]): boolean =>
-        mode === "down";
-      for (const player of world.players.filter(isDown)) {
-        drawPlayer(g, player, placeOf(player, alpha), time, max);
-      }
-      drawEnemies(world, alpha);
-      for (const player of world.players) {
-        if (isDown(player)) continue;
-        drawPlayer(g, player, placeOf(player, alpha), time, max);
-      }
-      effects.draw(g, elapsed);
+      drawPlayers(world, alpha, rotation);
+      effects.draw(g, elapsed, rotation);
 
       shake = Math.max(0, shake - SHAKE.decayPerSecond * elapsed);
+      root.pivot.set(x, y);
+      root.rotation = rotation;
       root.position.set(
-        (Math.random() - 0.5) * shake * 2,
-        (Math.random() - 0.5) * shake * 2,
+        anchor.x + (Math.random() - 0.5) * shake * 2,
+        anchor.y + (Math.random() - 0.5) * shake * 2,
       );
     },
   };

@@ -1,29 +1,21 @@
 import { explode, rekindle } from "./explosion";
-import { angleTo } from "./geometry";
+import { lerp } from "./geometry";
 import { canExplode, updateRecharge, waitTicks } from "./recharge";
 import { advanceRoll, stopRolling } from "./roll";
 import type { Player, PlayerInput, World } from "./types";
 import { clampToArena, pushOutOfPillars } from "./walls";
 
-/** 斜めのうち片方だけを離した形か。右上から右、など */
-const isPartOfDiagonal = (angle: number, input: PlayerInput): boolean => {
-  const x = Math.round(Math.cos(angle));
-  const y = Math.round(Math.sin(angle));
-  if (x === 0 || y === 0) return false;
-  return (input.x === x && input.y === 0) || (input.x === 0 && input.y === y);
-};
-
-function updateAngle(world: World, player: Player, input: PlayerInput): void {
-  if (input.x === 0 && input.y === 0) {
-    player.diagonalHold = 0;
+function updateAngle(world: World, player: Player, turn: number): void {
+  if (turn === 0) {
+    player.turning = 0;
     return;
   }
-  if (isPartOfDiagonal(player.angle, input)) {
-    player.diagonalHold += 1;
-    if (player.diagonalHold <= world.config.assist.diagonalHoldTicks) return;
-  }
-  player.diagonalHold = 0;
-  player.angle = angleTo(input);
+  const { turnSpeed, turnStartRatio, turnRampTicks } = world.config.player;
+  // 反対へ切り返したら、また遅い速さから回り始める
+  const held = Math.sign(player.turning) === turn ? player.turning : 0;
+  const ramp = Math.min(1, Math.abs(held) / turnRampTicks);
+  player.angle += turn * turnSpeed * lerp(turnStartRatio, 1, ramp);
+  player.turning = held + turn;
 }
 
 function updateTimers(world: World, player: Player): void {
@@ -49,11 +41,10 @@ function updateFire(world: World, player: Player, input: PlayerInput): void {
 }
 
 function walk(world: World, player: Player, input: PlayerInput): void {
-  const length = Math.hypot(input.x, input.y);
-  if (length === 0) return;
+  if (!input.isForward) return;
   const { walkSpeed } = world.config.player;
-  player.x += (input.x / length) * walkSpeed;
-  player.y += (input.y / length) * walkSpeed;
+  player.x += Math.cos(player.angle) * walkSpeed;
+  player.y += Math.sin(player.angle) * walkSpeed;
   clampToArena(world, player);
   pushOutOfPillars(world, player);
 }
@@ -64,8 +55,8 @@ export function updatePlayer(
   input: PlayerInput,
 ): void {
   updateTimers(world, player);
-  // 火が消えている間も向きは選べる。起き上がった瞬間に、押しているほうへ転がれるように
-  updateAngle(world, player, input);
+  // 火が消えている間も向きは選べる。起き上がった瞬間に、狙ったほうへ転がれるように
+  updateAngle(world, player, input.turn);
   switch (player.mode) {
     case "down":
       return;

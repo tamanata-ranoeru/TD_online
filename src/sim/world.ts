@@ -7,7 +7,11 @@ import { createRng } from "./rng";
 import type { Player, PlayerInput, World } from "./types";
 import { planWave, updateWaves } from "./waves";
 
-export const NO_INPUT: PlayerInput = { x: 0, y: 0, isFirePressed: false };
+export const NO_INPUT: PlayerInput = {
+  turn: 0,
+  isForward: false,
+  isFirePressed: false,
+};
 
 function createPlayer(id: number, count: number, config: SimConfig): Player {
   // 中心を囲んで、外を向いて並ぶ
@@ -27,13 +31,13 @@ function createPlayer(id: number, count: number, config: SimConfig): Player {
     radius: config.player.radius,
     mode: "walking",
     angle,
-    diagonalHold: 0,
+    prevAngle: angle,
+    turning: 0,
     buffer: 0,
     charges: maxCharges(config),
     gap: 0,
     recharge: 0,
     rechargeTotal: 0,
-    lateAim: 0,
     grace: 0,
     litTicks: 0,
     blame: null,
@@ -78,6 +82,7 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
     body.prevX = body.x;
     body.prevY = body.y;
   }
+  for (const player of world.players) player.prevAngle = player.angle;
 
   updateWaves(world);
   for (const player of world.players) {

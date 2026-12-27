@@ -5,7 +5,10 @@ type Effect = {
   life: number;
   draw: (g: Graphics, t: number) => void;
 };
-type Popup = { text: Text; age: number };
+/** x, y は出た場所。rise は、そこから画面の上へどれだけ離すか */
+type Popup = { text: Text; age: number; x: number; y: number; rise: number };
+/** 文字が上がっていく速さ(1 秒あたり) */
+const POPUP_RISE = 16;
 
 /** 出てすぐ消える、飾りの絵。t は 0(出た瞬間)から 1(消える瞬間) */
 export type Effects = {
@@ -24,7 +27,8 @@ export type Effects = {
     color: number,
     size: number,
   ): void;
-  draw(g: Graphics, elapsed: number): void;
+  /** tilt は世界を回している角度。文字は、回さずにまっすぐ見せる */
+  draw(g: Graphics, elapsed: number, tilt: number): void;
   reset(): void;
 };
 
@@ -70,11 +74,10 @@ export function createEffects(popups: Container): Effects {
         resolution: 4,
       });
       text.anchor.set(0.5);
-      text.position.set(x, y);
       popups.addChild(text);
-      popupList.push({ text, age: 0 });
+      popupList.push({ text, age: 0, x, y, rise: 10 });
     },
-    draw(g, elapsed) {
+    draw(g, elapsed, tilt) {
       for (const effect of effects) {
         effect.age += elapsed;
         effect.draw(g, Math.min(1, effect.age / effect.life));
@@ -83,7 +86,12 @@ export function createEffects(popups: Container): Effects {
 
       for (const popup of popupList) {
         popup.age += elapsed;
-        popup.text.y -= elapsed * 16;
+        popup.rise += elapsed * POPUP_RISE;
+        popup.text.rotation = -tilt;
+        popup.text.position.set(
+          popup.x - Math.sin(tilt) * popup.rise,
+          popup.y - Math.cos(tilt) * popup.rise,
+        );
         popup.text.alpha = Math.max(0, Math.min(1, 2 - popup.age * 2));
       }
       for (const { text } of popupList.filter(({ age }) => age >= 1)) {

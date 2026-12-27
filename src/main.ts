@@ -30,6 +30,7 @@ let options: StartOptions = {
   humans: 1,
   fillsWithBots: true,
   rechargeMode: "single",
+  rotatesView: true,
   practice: null,
 };
 let pending = 0;
@@ -107,7 +108,9 @@ app.ticker.add((ticker) => {
     }
   }
   const elapsed = screen === "paused" ? 0 : ticker.deltaMS / 1000;
-  scene.draw(world, pending / TICK_MS, elapsed);
+  // 2 人で 1 つの画面を見るときは、どちらの向きにも合わせられない
+  const followId = options.rotatesView && options.humans === 1 ? 0 : null;
+  scene.draw(world, pending / TICK_MS, elapsed, followId);
   hud.update({
     screen,
     world,

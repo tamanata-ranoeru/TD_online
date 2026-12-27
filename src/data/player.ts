@@ -6,6 +6,11 @@ export const PLAYER = {
   radius: 6,
   /** 歩く速さ。敵(enemy.ts)より遅くする */
   walkSpeed: perSecond(42),
+  /** 押している間に回る速さ(ラジアン)。押し始めは遅くして、軽く押せば細かく狙えるようにする */
+  turnSpeed: perSecond((330 * Math.PI) / 180),
+  turnStartRatio: 0.35,
+  /** 押し始めてから、いちばん速く回るまでの時間 */
+  turnRampTicks: seconds(0.12),
   /** 敵に触れられた判定を、見た目よりこれだけ小さくする */
   hurtInset: 2,
   /** 転がりが止まった直後に倒れない時間 */
@@ -20,10 +25,6 @@ export const PLAYER = {
 export const ASSIST = {
   /** 爆発の準備ができる、これだけ前に押した分は、覚えておいて出す */
   bufferTicks: seconds(0.15),
-  /** 斜めから指を離すとき、2 つのキーのずれで向きが変わらないように待つ時間 */
-  diagonalHoldTicks: 5,
-  /** 爆発した後でも、これだけの間は押した方向へ転がり直せる。ほぼ同時に押したときのため */
-  lateAimTicks: 4,
 };
 
 export const REKINDLE = {

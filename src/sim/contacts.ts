@@ -17,7 +17,6 @@ function knockEnemy(world: World, player: Player, enemy: Enemy): void {
   enemy.knocked = ticks;
   player.vx *= enemyKeep;
   player.vy *= enemyKeep;
-  player.lateAim = 0;
   const { x, y } = enemy;
   world.events.push({ kind: "knocked", x, y, playerId: player.id });
 }

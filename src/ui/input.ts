@@ -1,40 +1,43 @@
 import type { PlayerInput } from "../sim";
 
 type Keys = {
-  up: string;
   left: string;
-  down: string;
   right: string;
+  forward: string;
   /** どれを押しても同じ。キーボードの配列によって、押しやすいキーが違うため */
   fire: readonly string[];
-  moveLabel: string;
+  turnLabel: string;
+  forwardLabel: string;
   fireLabel: string;
 };
 
-/** 1 台のキーボードを囲む人のキー。1 人 5 キー使うので、2 人まで */
+/** 1 台のキーボードを囲む人のキー。1 人 4 キー使うので、2 人まで */
 export const KEYS: readonly Keys[] = [
   {
-    up: "KeyW",
     left: "KeyA",
-    down: "KeyS",
     right: "KeyD",
+    forward: "KeyW",
     fire: ["KeyJ"],
-    moveLabel: "WASD",
+    turnLabel: "A D",
+    forwardLabel: "W",
     fireLabel: "J",
   },
   {
-    up: "ArrowUp",
     left: "ArrowLeft",
-    down: "ArrowDown",
     right: "ArrowRight",
+    forward: "ArrowUp",
     fire: ["Slash", "Period"],
-    moveLabel: "矢印",
+    turnLabel: "← →",
+    forwardLabel: "↑",
     fireLabel: "/ か .",
   },
 ];
 
-export const codesOf = (keys: Keys): { move: string[]; fire: string[] } => ({
-  move: [keys.up, keys.left, keys.down, keys.right],
+export const codesOf = (
+  keys: Keys,
+): { turn: string[]; forward: string[]; fire: string[] } => ({
+  turn: [keys.left, keys.right],
+  forward: [keys.forward],
   fire: [...keys.fire],
 });
 
@@ -100,14 +103,11 @@ export function createInput(
         .flatMap(({ fire }) => fire)
         .filter((code) => pressed.delete(code));
       return {
-        x: axis(
+        turn: axis(
           keys.map(({ left }) => left),
           keys.map(({ right }) => right),
         ),
-        y: axis(
-          keys.map(({ up }) => up),
-          keys.map(({ down: code }) => code),
-        ),
+        isForward: keys.some(({ forward }) => down.has(forward)),
         isFirePressed: fired.length > 0,
       };
     },

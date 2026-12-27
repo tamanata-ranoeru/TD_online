@@ -18,6 +18,8 @@ const FEED_MS = 5000;
 export type Screen = "title" | "playing" | "paused";
 
 export type StartOptions = {
+  /** 自分がいつも上を向くように、画面のほうを回す。1 人で操作するときだけ効く */
+  rotatesView: boolean;
   rechargeMode: RechargeMode;
   humans: number;
   /** 足りない分を自動操作で埋めて、4 人にする */
@@ -77,7 +79,7 @@ export function createHud(
   const title = element("div", "", overlay);
   element("div", "hud-big", title, "2 分間、生き残れ");
   const rules = [
-    "ボタンで自分が爆発し、押している方向へ転がる。敵は爆風でだけ倒せる",
+    "回って狙い、ボタンで自分が爆発して、向いているほうへ転がる。敵は爆風でだけ倒せる",
     "転がっている間は無敵。敵に当たるたび遅くなり、止まって触られると火が消える",
     "敵を倒せば、すぐ次が爆発できる。空振りすると、しばらく爆発できない",
     "火が消えた仲間は、爆風で転がすと爆発して起きる。全員消えたら終わり",
@@ -88,9 +90,10 @@ export function createHud(
     const row = element("div", "hud-key-row", keyTable);
     row.style.color = PLAYERS[id]?.color ?? "";
     element("span", "", row, nameOf(id));
-    const { move, fire } = codesOf(keys);
+    const { turn, forward, fire } = codesOf(keys);
     return [
-      { codes: move, label: `${keys.moveLabel} 動く` },
+      { codes: turn, label: `${keys.turnLabel} 回る` },
+      { codes: forward, label: `${keys.forwardLabel} 進む` },
       { codes: fire, label: `${keys.fireLabel} 爆発` },
     ].map(({ codes, label }) => ({
       codes,
@@ -131,6 +134,11 @@ export function createHud(
   const stockMode = addMode("爆発を 3 回ためる");
   const rechargeMode = (): RechargeMode =>
     stockMode.checked ? "stock" : "single";
+  const rotatesLabel = element("label", "hud-fill", controls);
+  const rotates = element("input", "", rotatesLabel);
+  rotates.type = "checkbox";
+  rotates.checked = true;
+  rotatesLabel.append(" 画面のほうを回す(1 人で操作するとき)");
   const buttons = element("div", "button-row", controls);
   for (let humans = 1; humans <= KEYS.length; humans++) {
     const start = button(buttons, `${String(humans)} 人で遊ぶ`, () => {
@@ -140,6 +148,7 @@ export function createHud(
         humans,
         fillsWithBots: fill.checked,
         rechargeMode: rechargeMode(),
+        rotatesView: rotates.checked,
         practice: null,
       });
     });
@@ -151,6 +160,7 @@ export function createHud(
       humans: 1,
       fillsWithBots: false,
       rechargeMode: rechargeMode(),
+      rotatesView: rotates.checked,
       practice: { isQuickRecharge: quick.checked },
     });
   });
