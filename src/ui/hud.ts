@@ -1,7 +1,7 @@
 import { PLAYER, TICK_RATE } from "../data";
 import type { GameEvent, World } from "../sim";
 import { button, element } from "./dom";
-import { KEYS, codesOf } from "./input";
+import { KEYS } from "./input";
 
 /** 描画の色と同じ並び */
 const PLAYERS = [
@@ -18,10 +18,9 @@ const FEED_MS = 5000;
 export type Screen = "title" | "playing" | "paused";
 
 export type StartOptions = {
-  /** 自分が上を向くように、画面のほうを回す。1 人で操作するときだけ効く */
+  /** 自分が上を向くように、画面のほうを回す */
   rotatesView: boolean;
-  humans: number;
-  /** 足りない分を自動操作で埋めて、4 人にする */
+  /** 自動操作の仲間を足して、4 人にする */
   fillsWithBots: boolean;
   /** 敵も仲間も出さず、動きだけを試す。時間切れもない */
   isPractice: boolean;
@@ -84,28 +83,15 @@ export function createHud(
   ];
   element("div", "hud-rules", title, rules.join("\n"));
   const keyTable = element("div", "hud-keys", title);
-  const keyCells = KEYS.flatMap((keys, id) => {
-    const row = element("div", "hud-key-row", keyTable);
-    row.style.color = PLAYERS[id]?.color ?? "";
-    element("span", "", row, nameOf(id));
-    const { turn, forward, fire } = codesOf(keys);
-    return [
-      { codes: turn, label: `${keys.turnLabel} 回る` },
-      ...(PLAYER.canWalk
-        ? [{ codes: forward, label: `${keys.forwardLabel} 進む` }]
-        : []),
-      { codes: fire, label: `${keys.fireLabel} 爆発` },
-    ].map(({ codes, label }) => ({
-      codes,
-      el: element("span", "hud-key", row, label),
-    }));
-  });
-  element(
-    "div",
-    "hud-note",
-    title,
-    "押すと光る。2 人なら同時に押して、光らないキーがないか確かめる。1 人なら、どちらのキーでも動く",
-  );
+  const keyRow = element("div", "hud-key-row", keyTable);
+  const keyCells = [
+    { codes: [KEYS.left, KEYS.right], label: "A D 回る" },
+    ...(PLAYER.canWalk ? [{ codes: [KEYS.forward], label: "W 進む" }] : []),
+    { codes: [KEYS.fire], label: "J 爆発" },
+  ].map(({ codes, label }) => ({
+    codes,
+    el: element("span", "hud-key", keyRow, label),
+  }));
 
   const result = element("div", "", overlay);
   const resultTitle = element("div", "hud-big", result);
@@ -121,25 +107,21 @@ export function createHud(
   const rotates = element("input", "", rotatesLabel);
   rotates.type = "checkbox";
   rotates.checked = true;
-  rotatesLabel.append(" 画面のほうを回す(1 人で操作するとき)");
+  rotatesLabel.append(" 画面のほうを回す");
   const buttons = element("div", "button-row", controls);
-  for (let humans = 1; humans <= KEYS.length; humans++) {
-    const start = button(buttons, `${String(humans)} 人で遊ぶ`, () => {
-      // 焦点が残ると、次の Enter がこのボタンを押してしまう
-      start.blur();
-      onStart({
-        humans,
-        fillsWithBots: fill.checked,
-        rotatesView: rotates.checked,
-        isPractice: false,
-      });
+  const start = button(buttons, "遊ぶ", () => {
+    // 焦点が残ると、次の Enter がこのボタンを押してしまう
+    start.blur();
+    onStart({
+      fillsWithBots: fill.checked,
+      rotatesView: rotates.checked,
+      isPractice: false,
     });
-  }
+  });
   const practiceRow = element("div", "button-row", controls);
   const practice = button(practiceRow, "敵も仲間もなしで、動きを試す", () => {
     practice.blur();
     onStart({
-      humans: 1,
       fillsWithBots: false,
       rotatesView: rotates.checked,
       isPractice: true,
@@ -179,7 +161,7 @@ export function createHud(
       result.hidden = !isOver;
       controls.hidden = !isTitle && !isOver;
       paused.hidden = screen !== "paused" || isOver;
-      note.textContent = isOver ? "Enter で、同じ人数でもう 1 回" : "";
+      note.textContent = isOver ? "Enter でもう 1 回" : "";
       if (isOver) {
         const lasted = String(Math.floor(world.tick / TICK_RATE));
         resultTitle.textContent =
