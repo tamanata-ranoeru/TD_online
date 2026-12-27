@@ -20,8 +20,6 @@ export type PlayerStats = {
   friendsDowned: number;
   revives: number;
   downs: number;
-  /** 続けて敵を倒した爆発の、いちばん長い回数 */
-  bestChain: number;
 };
 
 /**
@@ -47,17 +45,14 @@ export type Player = Body & {
   charges: number;
   /** 続けて爆発できるまでの残り時間 */
   gap: number;
-  /** 次の 1 回が溜まるまでの残り時間と、その始まりの長さ */
+  /** 次の 1 回が溜まるまでの残り時間。満タンなら 0 */
   recharge: number;
-  rechargeTotal: number;
   /** 倒れない時間の残り */
   grace: number;
   /** 火がついてからの時間 */
   litTicks: number;
   /** 自分を転がした仲間。しばらく残り、倒れたときに誰のせいかを言う */
   blame: { id: number; ticks: number } | null;
-  /** 続けて敵を倒している爆発の回数 */
-  chain: number;
   stats: PlayerStats;
 };
 
@@ -83,9 +78,9 @@ export type PlayerInput = {
 export type GameEvent = Point &
   (
     | { kind: "exploded"; playerId: number; kills: number }
-    /** 爆発の準備ができた */
+    /** 爆発 1 回分が溜まった */
     | { kind: "ready"; playerId: number }
-    /** 準備ができていないのに押した */
+    /** 残りがないのに押した */
     | { kind: "fizzled"; playerId: number }
     /** 壁や柱で跳ね返った */
     | { kind: "bounced" }

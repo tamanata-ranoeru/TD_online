@@ -1,7 +1,6 @@
 import { Container, Graphics, type Application } from "pixi.js";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
 import {
-  maxCharges,
   type Body,
   type GameEvent,
   type Player,
@@ -74,7 +73,7 @@ export function createScene(app: Application): Scene {
 
   const addExplosion = (at: Point, kills: number, radius: number): void => {
     const { x, y } = at;
-    // 空振りは弱く、多く倒すほど派手にして、当たったかどうかを体で分かるようにする
+    // 多く倒すほど派手にする
     const strength = Math.min(1, 0.45 + kills * 0.08);
     shake = Math.min(SHAKE.max, shake + SHAKE.base + SHAKE.perKill * kills);
     effects.add(0.28, (target, t) => {
@@ -186,12 +185,11 @@ export function createScene(app: Application): Scene {
   };
 
   const drawPlayers = (world: World, alpha: number, tilt: number): void => {
-    const maxStock = maxCharges(world.config);
     const drawOne = (player: Player): void => {
       drawPlayer(g, player, placeOf(player, alpha), {
         angle: angleOf(player, alpha),
         time,
-        maxCharges: maxStock,
+        explosion: world.config.explosion,
         tilt,
       });
     };

@@ -25,7 +25,6 @@ function downPlayer(world: World, player: Player): void {
   const byId = player.blame?.id ?? null;
   player.mode = "down";
   player.buffer = 0;
-  player.chain = 0;
   player.stats.downs += 1;
   const pusher = byId === null ? undefined : world.players[byId];
   if (pusher !== undefined) pusher.stats.friendsDowned += 1;

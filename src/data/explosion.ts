@@ -1,26 +1,13 @@
 import { perSecond, seconds } from "./game-config";
 
-/**
- * 爆発の溜まり方。遊び比べて、どちらかに決める
- * - single: 1 回ずつ。敵を倒せば、次がすぐ溜まる
- * - stock: 何回分かためておける。敵を倒せば、減らない
- */
-export type RechargeMode = "single" | "stock";
-
 export const EXPLOSION = {
   radius: 40,
-  rechargeMode: "single" as RechargeMode,
-  /** single で、次の爆発までの時間。敵を 1 匹でも倒したとき */
-  hitRechargeTicks: seconds(0.5),
-  /** single で、敵を倒せなかったとき */
-  missRechargeTicks: seconds(1.5),
-  stock: {
-    max: 3,
-    /** 1 回分が戻るまでの時間 */
-    rechargeTicks: seconds(1.5),
-    /** 続けて爆発するときの、最低の間隔 */
-    gapTicks: seconds(0.25),
-  },
+  /** ためておける回数 */
+  maxCharges: 3,
+  /** 1 回分が戻るまでの時間 */
+  rechargeTicks: seconds(1.5),
+  /** 続けて爆発するときの、最低の間隔 */
+  gapTicks: seconds(0.25),
 };
 
 /** 転がり。爆発した本人も、巻き込まれた味方も同じ */

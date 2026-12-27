@@ -29,21 +29,16 @@ let screen: Screen = "title";
 let options: StartOptions = {
   humans: 1,
   fillsWithBots: true,
-  rechargeMode: "single",
   rotatesView: true,
-  practice: null,
+  isPractice: false,
 };
 let pending = 0;
 
-const configFor = ({ rechargeMode, practice }: StartOptions): SimConfig => {
+const configFor = ({ isPractice }: StartOptions): SimConfig => {
   const config = defaultConfig();
-  config.explosion.rechargeMode = rechargeMode;
-  if (practice === null) return config;
+  if (!isPractice) return config;
   config.wave.firstTick = Infinity;
   config.match.durationTicks = Infinity;
-  if (practice.isQuickRecharge) {
-    config.explosion.missRechargeTicks = config.explosion.hitRechargeTicks;
-  }
   return config;
 };
 
@@ -66,7 +61,7 @@ const input = createInput(
     if (world !== null && world.outcome !== "playing") start(options);
   },
   () => {
-    if (options.practice === null) return;
+    if (!options.isPractice) return;
     world = null;
     screen = "title";
     scene.reset();
@@ -114,7 +109,7 @@ app.ticker.add((ticker) => {
   hud.update({
     screen,
     world,
-    isPractice: options.practice !== null,
+    isPractice: options.isPractice,
     isKeyDown: input.isDown,
   });
 });

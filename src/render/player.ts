@@ -1,5 +1,11 @@
 import type { Graphics } from "pixi.js";
-import { canExplode, waitTicks, type Player, type Point } from "../sim";
+import {
+  canExplode,
+  waitTicks,
+  type Player,
+  type Point,
+  type World,
+} from "../sim";
 import { uprightBox } from "./shapes";
 import { FLAME, FLAME_CORE, colorOf } from "./colors";
 
@@ -29,11 +35,11 @@ function drawFlame(
   player: Player,
   tip: Point,
   time: number,
+  { gapTicks, rechargeTicks }: World["config"]["explosion"],
 ): void {
   const isReady = canExplode(player);
-  const charge = isReady
-    ? 1
-    : 1 - waitTicks(player) / Math.max(1, player.rechargeTotal);
+  const total = player.charges > 0 ? gapTicks : rechargeTicks;
+  const charge = 1 - waitTicks(player) / total;
   const flicker = 1 + Math.sin(time * 40 + player.id) * 0.12;
   const size = FLAME_SIZE * (isReady ? 1 : charge * 0.6) * flicker;
   if (size < 0.5) return;
@@ -63,13 +69,13 @@ function drawStock(
   g: Graphics,
   player: Player,
   at: Point,
-  max: number,
+  { maxCharges: max, rechargeTicks }: World["config"]["explosion"],
   tilt: number,
 ): void {
   const width = 5;
   const left = -(max * (width + 1) - 1) / 2;
   const top = player.radius + 6;
-  const charge = 1 - player.recharge / Math.max(1, player.rechargeTotal);
+  const charge = 1 - player.recharge / rechargeTicks;
   const bar = (x: number, length: number): Graphics =>
     uprightBox(g, at, x, top, length, 2.5, tilt);
   for (let i = 0; i < max; i++) {
@@ -84,7 +90,7 @@ type PlayerLook = {
   /** 描く瞬間の向き */
   angle: number;
   time: number;
-  maxCharges: number;
+  explosion: World["config"]["explosion"];
   /** 世界を回している角度 */
   tilt: number;
 };
@@ -93,7 +99,7 @@ export function drawPlayer(
   g: Graphics,
   player: Player,
   at: Point,
-  { angle, time, maxCharges, tilt }: PlayerLook,
+  { angle, time, explosion, tilt }: PlayerLook,
 ): void {
   if (player.mode === "down") {
     drawDown(g, player, at, time);
@@ -128,7 +134,7 @@ export function drawPlayer(
   g.moveTo(x + Math.cos(spin) * (r - 1), y + Math.sin(spin) * (r - 1))
     .lineTo(tip.x, tip.y)
     .stroke({ color: 0xffffff, width: 1.5 });
-  drawFlame(g, player, tip, time);
+  drawFlame(g, player, tip, time, explosion);
   if (!isLit) drawAim(g, player, at, angle);
-  if (maxCharges > 1) drawStock(g, player, at, maxCharges, tilt);
+  drawStock(g, player, at, explosion, tilt);
 }

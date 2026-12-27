@@ -32,10 +32,9 @@ function stillWorld(playerCount: number): World {
   config.assist = { bufferTicks: 4 };
   config.explosion = {
     radius: 30,
-    rechargeMode: "single",
-    hitRechargeTicks: 10,
-    missRechargeTicks: 40,
-    stock: { max: 3, rechargeTicks: 50, gapTicks: 5 },
+    maxCharges: 3,
+    rechargeTicks: 50,
+    gapTicks: 5,
   };
   config.roll = {
     startSpeed: 4,
@@ -221,44 +220,12 @@ describe("爆発と転がり", () => {
   });
 });
 
-describe("次の爆発までの時間", () => {
-  it("敵を倒せば短く、倒せなければ長い", () => {
-    const world = stillWorld(2);
-    addEnemy(world, player(world, 1).x, 355);
-    step(world, [FIRE, FIRE]);
-    expect(player(world, 0).recharge).toBe(40);
-    expect(player(world, 1).recharge).toBe(10);
-  });
-
-  it("準備ができる少し前に押した分は、できた瞬間に出る", () => {
-    const world = stillWorld(1);
-    step(world, [FIRE]);
-    run(world, 36);
-    step(world, [FIRE]);
-    expect(kindsOf(run(world, 3))).toContain("exploded");
-  });
-
-  it("早すぎれば出ない", () => {
-    const world = stillWorld(1);
-    step(world, [FIRE]);
-    run(world, 20);
-    expect(kindsOf(run(world, 1, [FIRE]))).toEqual(["fizzled"]);
-    expect(kindsOf(run(world, 25))).not.toContain("exploded");
-  });
-});
-
-describe("爆発を何回分かためる方式", () => {
-  const stockWorld = (): World => {
-    const world = stillWorld(1);
-    world.config.explosion.rechargeMode = "stock";
-    player(world, 0).charges = 3;
-    return world;
-  };
+describe("爆発の溜まり方", () => {
   const countExplosions = (events: World["events"]): number =>
     kindsOf(events).filter((kind) => kind === "exploded").length;
 
   it("3 回まで続けて爆発でき、時間で 1 回ずつ戻る", () => {
-    const world = stockWorld();
+    const world = stillWorld(1);
     expect(countExplosions(run(world, 45, [FIRE]))).toBe(3);
     expect(player(world, 0).charges).toBe(0);
     run(world, 10);
@@ -267,12 +234,27 @@ describe("爆発を何回分かためる方式", () => {
     expect(player(world, 0).charges).toBe(3);
   });
 
-  it("敵を倒した爆発は、減らない", () => {
-    const world = stockWorld();
-    addEnemy(world, 20, 360);
-    step(world, [FIRE]);
+  it("敵を倒しても倒さなくても、同じだけ減る", () => {
+    const world = stillWorld(2);
+    addEnemy(world, player(world, 1).x, 355);
+    step(world, [FIRE, FIRE]);
     expect(world.enemies).toHaveLength(0);
-    expect(player(world, 0).charges).toBe(3);
+    expect(player(world, 0).charges).toBe(2);
+    expect(player(world, 1).charges).toBe(2);
+  });
+
+  it("溜まる少し前に押した分は、溜まった瞬間に出る", () => {
+    const world = stillWorld(1);
+    Object.assign(player(world, 0), { charges: 0, recharge: 4 });
+    step(world, [FIRE]);
+    expect(kindsOf(run(world, 3))).toContain("exploded");
+  });
+
+  it("残りがなく、早すぎれば出ない", () => {
+    const world = stillWorld(1);
+    Object.assign(player(world, 0), { charges: 0, recharge: 20 });
+    expect(kindsOf(run(world, 1, [FIRE]))).toEqual(["fizzled"]);
+    expect(kindsOf(run(world, 25))).not.toContain("exploded");
   });
 });
 

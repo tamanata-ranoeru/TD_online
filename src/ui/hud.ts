@@ -1,4 +1,4 @@
-import { PLAYER, TICK_RATE, type RechargeMode } from "../data";
+import { PLAYER, TICK_RATE } from "../data";
 import type { GameEvent, World } from "../sim";
 import { button, element } from "./dom";
 import { KEYS, codesOf } from "./input";
@@ -20,12 +20,11 @@ export type Screen = "title" | "playing" | "paused";
 export type StartOptions = {
   /** 自分が上を向くように、画面のほうを回す。1 人で操作するときだけ効く */
   rotatesView: boolean;
-  rechargeMode: RechargeMode;
   humans: number;
   /** 足りない分を自動操作で埋めて、4 人にする */
   fillsWithBots: boolean;
-  /** 敵も仲間も出さず、動きだけを試す。時間切れもない。ふつうの試合なら null */
-  practice: { isQuickRecharge: boolean } | null;
+  /** 敵も仲間も出さず、動きだけを試す。時間切れもない */
+  isPractice: boolean;
 };
 
 export type HudState = {
@@ -59,7 +58,6 @@ function describeResult({ players }: World): string {
       [
         nameOf(id),
         `倒した敵 ${String(stats.enemiesDowned).padStart(3)}`,
-        `最長 ${String(stats.bestChain).padStart(2)} 連続`,
         `仲間を消した ${String(stats.friendsDowned).padStart(2)}`,
         `起こした ${String(stats.revives).padStart(2)}`,
         `消えた ${String(stats.downs).padStart(2)}`,
@@ -81,7 +79,7 @@ export function createHud(
   const rules = [
     "回って狙い、ボタンで自分が爆発して、向いているほうへ転がる。敵は爆風でだけ倒せる",
     "転がっている間は無敵。敵に当たるたび遅くなり、止まって触られると火が消える",
-    "敵を倒せば、すぐ次が爆発できる。空振りすると、しばらく爆発できない",
+    "爆発は 3 回までためられ、時間で 1 回ずつ戻る。使い切ると動けない",
     "火が消えた仲間は、爆風で転がすと爆発して起きる。全員消えたら終わり",
   ];
   element("div", "hud-rules", title, rules.join("\n"));
@@ -119,23 +117,6 @@ export function createHud(
   fill.type = "checkbox";
   fill.checked = true;
   fillLabel.append(" 自動操作の仲間を足して、4 人にする");
-  const modeRow = element("div", "button-row", controls);
-  const addMode = (label: string): HTMLInputElement => {
-    const wrapper = element("label", "", modeRow);
-    const radio = element("input", "", wrapper);
-    radio.type = "radio";
-    radio.name = "recharge-mode";
-    // 焦点が残ると、矢印キーで選択が動いてしまう
-    radio.addEventListener("change", () => {
-      radio.blur();
-    });
-    wrapper.append(` ${label}`);
-    return radio;
-  };
-  addMode("爆発は 1 回ずつ").checked = true;
-  const stockMode = addMode("爆発を 3 回ためる");
-  const rechargeMode = (): RechargeMode =>
-    stockMode.checked ? "stock" : "single";
   const rotatesLabel = element("label", "hud-fill", controls);
   const rotates = element("input", "", rotatesLabel);
   rotates.type = "checkbox";
@@ -149,9 +130,8 @@ export function createHud(
       onStart({
         humans,
         fillsWithBots: fill.checked,
-        rechargeMode: rechargeMode(),
         rotatesView: rotates.checked,
-        practice: null,
+        isPractice: false,
       });
     });
   }
@@ -161,17 +141,10 @@ export function createHud(
     onStart({
       humans: 1,
       fillsWithBots: false,
-      rechargeMode: rechargeMode(),
       rotatesView: rotates.checked,
-      practice: { isQuickRecharge: quick.checked },
+      isPractice: true,
     });
   });
-  const quickLabel = element("label", "hud-fill", controls);
-  const quick = element("input", "", quickLabel);
-  quick.type = "checkbox";
-  quickLabel.append(
-    " 動きを試すとき、敵を倒した後の速さで次の爆発を出せる(1 回ずつのときだけ)",
-  );
   const note = element("div", "hud-note", controls);
 
   const paused = element("div", "hud-big", overlay, "一時停止中");

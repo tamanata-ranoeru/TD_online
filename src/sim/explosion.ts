@@ -56,9 +56,7 @@ export function explode(world: World, player: Player): void {
   pushFriends(world, player);
 
   stats.enemiesDowned += kills;
-  player.chain = kills > 0 ? player.chain + 1 : 0;
-  stats.bestChain = Math.max(stats.bestChain, player.chain);
-  spendCharge(world, player, kills);
+  spendCharge(world, player);
   player.buffer = 0;
   player.blame = null;
   player.mode = "rolling";

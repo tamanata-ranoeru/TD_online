@@ -1,7 +1,7 @@
 export { botInput } from "./bot";
 export { defaultConfig, type SimConfig } from "./config";
 export { worldHash } from "./hash";
-export { canExplode, maxCharges, waitTicks } from "./recharge";
+export { canExplode, waitTicks } from "./recharge";
 export { createRng, type Rng } from "./rng";
 export type {
   Body,
