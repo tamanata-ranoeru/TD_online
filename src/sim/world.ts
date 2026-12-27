@@ -2,6 +2,7 @@ import { defaultConfig, type SimConfig } from "./config";
 import { touchEnemies, touchFriends, touchLitPlayers } from "./contacts";
 import { updateEnemies } from "./enemies";
 import { updatePlayer } from "./players";
+import { maxCharges } from "./recharge";
 import { createRng } from "./rng";
 import type { Player, PlayerInput, World } from "./types";
 import { planWave, updateWaves } from "./waves";
@@ -28,6 +29,8 @@ function createPlayer(id: number, count: number, config: SimConfig): Player {
     angle,
     diagonalHold: 0,
     buffer: 0,
+    charges: maxCharges(config),
+    gap: 0,
     recharge: 0,
     rechargeTotal: 0,
     lateAim: 0,

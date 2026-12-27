@@ -1,5 +1,5 @@
 import type { Graphics } from "pixi.js";
-import type { Player, Point } from "../sim";
+import { canExplode, waitTicks, type Player, type Point } from "../sim";
 import { FLAME, FLAME_CORE, colorOf } from "./colors";
 
 /** 速く転がっているほど、進む向きに伸びて見える。その最大 */
@@ -29,8 +29,10 @@ function drawFlame(
   tip: Point,
   time: number,
 ): void {
-  const isReady = player.recharge === 0;
-  const charge = isReady ? 1 : 1 - player.recharge / player.rechargeTotal;
+  const isReady = canExplode(player);
+  const charge = isReady
+    ? 1
+    : 1 - waitTicks(player) / Math.max(1, player.rechargeTotal);
   const flicker = 1 + Math.sin(time * 40 + player.id) * 0.12;
   const size = FLAME_SIZE * (isReady ? 1 : charge * 0.6) * flicker;
   if (size < 0.5) return;
@@ -39,7 +41,7 @@ function drawFlame(
 }
 
 function drawAim(g: Graphics, player: Player, at: Point): void {
-  const isReady = player.recharge === 0;
+  const isReady = canExplode(player);
   const dx = Math.cos(player.angle);
   const dy = Math.sin(player.angle);
   const near = player.radius + 5;
@@ -55,11 +57,27 @@ function drawAim(g: Graphics, player: Player, at: Point): void {
   ]).fill({ color: 0xffffff, alpha: isReady ? 1 : 0.45 });
 }
 
+/** 何回分ためているか。体の下に並べ、溜まりかけの 1 つは伸びていく */
+function drawStock(g: Graphics, player: Player, at: Point, max: number): void {
+  const width = 5;
+  const left = at.x - (max * (width + 1) - 1) / 2;
+  const y = at.y + player.radius + 6;
+  const charge = 1 - player.recharge / Math.max(1, player.rechargeTotal);
+  for (let i = 0; i < max; i++) {
+    const x = left + i * (width + 1);
+    g.rect(x, y, width, 2.5).fill({ color: 0x000000, alpha: 0.6 });
+    if (i < player.charges) g.rect(x, y, width, 2.5).fill(FLAME_CORE);
+    else if (i === player.charges)
+      g.rect(x, y, width * charge, 2.5).fill(0xb5502a);
+  }
+}
+
 export function drawPlayer(
   g: Graphics,
   player: Player,
   at: Point,
   time: number,
+  maxCharges: number,
 ): void {
   if (player.mode === "down") {
     drawDown(g, player, at, time);
@@ -96,4 +114,5 @@ export function drawPlayer(
     .stroke({ color: 0xffffff, width: 1.5 });
   drawFlame(g, player, tip, time);
   if (!isLit) drawAim(g, player, at);
+  if (maxCharges > 1) drawStock(g, player, at, maxCharges);
 }

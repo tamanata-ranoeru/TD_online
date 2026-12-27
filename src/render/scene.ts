@@ -1,6 +1,12 @@
 import { Container, Graphics, type Application } from "pixi.js";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
-import type { Body, GameEvent, Point, World } from "../sim";
+import {
+  maxCharges,
+  type Body,
+  type GameEvent,
+  type Point,
+  type World,
+} from "../sim";
 import { ENEMY, FLAME, FLAME_CORE, FLOOR, WALL, colorOf } from "./colors";
 import { createEffects } from "./effects";
 import { drawPlayer } from "./player";
@@ -178,16 +184,17 @@ export function createScene(app: Application): Scene {
       if (world === null) return;
       if (elapsed > 0 && world.outcome === "playing") addTrails(world, elapsed);
       drawArena(world);
+      const max = maxCharges(world.config);
       // 倒れた人を下に、動いている人を上に描く
       const isDown = ({ mode }: World["players"][number]): boolean =>
         mode === "down";
       for (const player of world.players.filter(isDown)) {
-        drawPlayer(g, player, placeOf(player, alpha), time);
+        drawPlayer(g, player, placeOf(player, alpha), time, max);
       }
       drawEnemies(world, alpha);
       for (const player of world.players) {
         if (isDown(player)) continue;
-        drawPlayer(g, player, placeOf(player, alpha), time);
+        drawPlayer(g, player, placeOf(player, alpha), time, max);
       }
       effects.draw(g, elapsed);
 

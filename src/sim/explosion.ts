@@ -1,3 +1,4 @@
+import { spendCharge } from "./recharge";
 import { directionTo, distance } from "./geometry";
 import { pushPlayer, setVelocity } from "./roll";
 import type { Player, World } from "./types";
@@ -49,7 +50,6 @@ function pushFriends(world: World, source: Player): void {
 
 /** その場で爆発し、向いているほうへ転がり出す */
 export function explode(world: World, player: Player): void {
-  const { hitRechargeTicks, missRechargeTicks } = world.config.explosion;
   const kills = killEnemies(world, player);
   const { x, y, stats } = player;
   world.events.push({ kind: "exploded", x, y, playerId: player.id, kills });
@@ -58,8 +58,7 @@ export function explode(world: World, player: Player): void {
   stats.enemiesDowned += kills;
   player.chain = kills > 0 ? player.chain + 1 : 0;
   stats.bestChain = Math.max(stats.bestChain, player.chain);
-  player.rechargeTotal = kills > 0 ? hitRechargeTicks : missRechargeTicks;
-  player.recharge = player.rechargeTotal;
+  spendCharge(world, player, kills);
   player.buffer = 0;
   player.blame = null;
   player.mode = "rolling";

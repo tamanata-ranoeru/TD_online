@@ -1,4 +1,4 @@
-import { TICK_RATE } from "../data";
+import { TICK_RATE, type RechargeMode } from "../data";
 import type { GameEvent, World } from "../sim";
 import { button, element } from "./dom";
 import { KEYS, codesOf } from "./input";
@@ -18,6 +18,7 @@ const FEED_MS = 5000;
 export type Screen = "title" | "playing" | "paused";
 
 export type StartOptions = {
+  rechargeMode: RechargeMode;
   humans: number;
   /** 足りない分を自動操作で埋めて、4 人にする */
   fillsWithBots: boolean;
@@ -113,12 +114,34 @@ export function createHud(
   fill.type = "checkbox";
   fill.checked = true;
   fillLabel.append(" 自動操作の仲間を足して、4 人にする");
+  const modeRow = element("div", "button-row", controls);
+  const addMode = (label: string): HTMLInputElement => {
+    const wrapper = element("label", "", modeRow);
+    const radio = element("input", "", wrapper);
+    radio.type = "radio";
+    radio.name = "recharge-mode";
+    // 焦点が残ると、矢印キーで選択が動いてしまう
+    radio.addEventListener("change", () => {
+      radio.blur();
+    });
+    wrapper.append(` ${label}`);
+    return radio;
+  };
+  addMode("爆発は 1 回ずつ").checked = true;
+  const stockMode = addMode("爆発を 3 回ためる");
+  const rechargeMode = (): RechargeMode =>
+    stockMode.checked ? "stock" : "single";
   const buttons = element("div", "button-row", controls);
   for (let humans = 1; humans <= KEYS.length; humans++) {
     const start = button(buttons, `${String(humans)} 人で遊ぶ`, () => {
       // 焦点が残ると、次の Enter がこのボタンを押してしまう
       start.blur();
-      onStart({ humans, fillsWithBots: fill.checked, practice: null });
+      onStart({
+        humans,
+        fillsWithBots: fill.checked,
+        rechargeMode: rechargeMode(),
+        practice: null,
+      });
     });
   }
   const practiceRow = element("div", "button-row", controls);
@@ -127,13 +150,16 @@ export function createHud(
     onStart({
       humans: 1,
       fillsWithBots: false,
+      rechargeMode: rechargeMode(),
       practice: { isQuickRecharge: quick.checked },
     });
   });
   const quickLabel = element("label", "hud-fill", controls);
   const quick = element("input", "", quickLabel);
   quick.type = "checkbox";
-  quickLabel.append(" 動きを試すとき、敵を倒した後の速さで次の爆発を出せる");
+  quickLabel.append(
+    " 動きを試すとき、敵を倒した後の速さで次の爆発を出せる(1 回ずつのときだけ)",
+  );
   const note = element("div", "hud-note", controls);
 
   const paused = element("div", "hud-big", overlay, "一時停止中");

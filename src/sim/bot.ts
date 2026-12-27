@@ -1,4 +1,5 @@
 import { isUp } from "./contacts";
+import { canExplode } from "./recharge";
 import { angleTo, distance, nearest } from "./geometry";
 import type { Player, PlayerInput, Point, World } from "./types";
 import { NO_INPUT } from "./world";
@@ -84,7 +85,7 @@ export function botInput(world: World, player: Player): PlayerInput {
     countEnemies(world, player, radius) >= BOT.wantedKills ||
     (enemy !== null && distance(player, enemy) < BOT.panicDistance) ||
     (friend !== null && distance(player, friend) < radius);
-  if (canThink && player.recharge === 0 && isWorthIt) {
+  if (canThink && canExplode(player) && isWorthIt) {
     const { x, y } = chooseRoll(world, player, friend);
     return { x, y, isFirePressed: true };
   }

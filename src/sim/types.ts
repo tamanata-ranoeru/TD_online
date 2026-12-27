@@ -41,7 +41,11 @@ export type Player = Body & {
   diagonalHold: number;
   /** 爆発のボタンを覚えておく残り時間 */
   buffer: number;
-  /** 次の爆発までの残り時間と、その始まりの長さ */
+  /** 今すぐ出せる爆発の数 */
+  charges: number;
+  /** 続けて爆発できるまでの残り時間 */
+  gap: number;
+  /** 次の 1 回が溜まるまでの残り時間と、その始まりの長さ */
   recharge: number;
   rechargeTotal: number;
   /** 転がる方向を、まだ選び直せる残り時間 */

@@ -1,5 +1,6 @@
 import { explode, rekindle } from "./explosion";
 import { angleTo } from "./geometry";
+import { canExplode, updateRecharge, waitTicks } from "./recharge";
 import { advanceRoll, stopRolling } from "./roll";
 import type { Player, PlayerInput, World } from "./types";
 import { clampToArena, pushOutOfPillars } from "./walls";
@@ -27,13 +28,7 @@ function updateAngle(world: World, player: Player, input: PlayerInput): void {
 
 function updateTimers(world: World, player: Player): void {
   player.grace = Math.max(0, player.grace - 1);
-  if (player.recharge > 0) {
-    player.recharge -= 1;
-    if (player.recharge === 0 && player.mode !== "down") {
-      const { x, y } = player;
-      world.events.push({ kind: "ready", x, y, playerId: player.id });
-    }
-  }
+  updateRecharge(world, player);
   if (player.mode === "walking" && player.blame !== null) {
     player.blame.ticks -= 1;
     if (player.blame.ticks <= 0) player.blame = null;
@@ -44,12 +39,12 @@ function updateFire(world: World, player: Player, input: PlayerInput): void {
   const { bufferTicks } = world.config.assist;
   if (input.isFirePressed) {
     player.buffer = bufferTicks;
-    if (player.recharge > bufferTicks) {
+    if (waitTicks(player) > bufferTicks) {
       const { x, y } = player;
       world.events.push({ kind: "fizzled", x, y, playerId: player.id });
     }
   }
-  if (player.buffer > 0 && player.recharge === 0) explode(world, player);
+  if (player.buffer > 0 && canExplode(player)) explode(world, player);
   player.buffer = Math.max(0, player.buffer - 1);
 }
 

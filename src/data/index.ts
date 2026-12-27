@@ -1,6 +1,6 @@
 export { ARENA } from "./arena";
 export { ENEMIES, KNOCK, type EnemyType } from "./enemy";
-export { EXPLOSION, ROLL } from "./explosion";
+export { EXPLOSION, ROLL, type RechargeMode } from "./explosion";
 export {
   SCREEN_HEIGHT,
   SCREEN_WIDTH,

@@ -29,12 +29,14 @@ let screen: Screen = "title";
 let options: StartOptions = {
   humans: 1,
   fillsWithBots: true,
+  rechargeMode: "single",
   practice: null,
 };
 let pending = 0;
 
-const configFor = ({ practice }: StartOptions): SimConfig => {
+const configFor = ({ rechargeMode, practice }: StartOptions): SimConfig => {
   const config = defaultConfig();
+  config.explosion.rechargeMode = rechargeMode;
   if (practice === null) return config;
   config.wave.firstTick = Infinity;
   config.match.durationTicks = Infinity;
@@ -72,7 +74,7 @@ const input = createInput(
 
 // 確認用の仕掛け。?bot=1 なら、全員が自動で動く試合をすぐ始める
 if (new URLSearchParams(location.search).get("bot") === "1") {
-  start({ humans: 0, fillsWithBots: true, practice: null });
+  start({ ...options, humans: 0 });
 }
 
 // 裏に回ったら一時停止する
