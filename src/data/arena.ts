@@ -6,4 +6,11 @@ export const ARENA = {
   height: SCREEN_HEIGHT,
   /** 壁の厚さ。これより内側だけを動ける */
   wall: 8,
+  /** 転がると跳ね返る柱 */
+  pillars: [
+    { x: 120, y: 82, radius: 13 },
+    { x: 360, y: 82, radius: 13 },
+    { x: 120, y: 188, radius: 13 },
+    { x: 360, y: 188, radius: 13 },
+  ],
 };

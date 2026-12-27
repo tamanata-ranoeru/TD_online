@@ -1,19 +1,12 @@
-import {
-  advanceFlights,
-  clampToArena,
-  downPlayer,
-  isStanding,
-  resolveLandings,
-} from "./body";
-import { rollBomb, updateBombs } from "./bombs";
 import { defaultConfig, type SimConfig } from "./config";
+import { touchEnemies, touchFriends, touchLitPlayers } from "./contacts";
 import { updateEnemies } from "./enemies";
-import { distance, isTouching } from "./geometry";
+import { updatePlayer } from "./players";
 import { createRng } from "./rng";
 import type { Player, PlayerInput, World } from "./types";
 import { planWave, updateWaves } from "./waves";
 
-export const NO_INPUT: PlayerInput = { isMoving: false, isFirePressed: false };
+export const NO_INPUT: PlayerInput = { x: 0, y: 0, isFirePressed: false };
 
 function createPlayer(id: number, count: number, config: SimConfig): Player {
   // 中心を囲んで、外を向いて並ぶ
@@ -23,19 +16,32 @@ function createPlayer(id: number, count: number, config: SimConfig): Player {
   const y =
     config.arena.height / 2 + Math.sin(angle) * config.player.startDistance;
   return {
-    kind: "player",
     id,
     x,
     y,
     prevX: x,
     prevY: y,
+    vx: 0,
+    vy: 0,
     radius: config.player.radius,
-    flight: null,
-    isDown: false,
+    mode: "walking",
     angle,
-    cooldown: 0,
+    diagonalHold: 0,
+    buffer: 0,
+    recharge: 0,
+    rechargeTotal: 0,
+    lateAim: 0,
     grace: 0,
-    stats: { enemiesDowned: 0, friendsDowned: 0, revives: 0, downs: 0 },
+    litTicks: 0,
+    blame: null,
+    chain: 0,
+    stats: {
+      enemiesDowned: 0,
+      friendsDowned: 0,
+      revives: 0,
+      downs: 0,
+      bestChain: 0,
+    },
   };
 }
 
@@ -54,60 +60,10 @@ export function createWorld(
       createPlayer(id, playerCount, config),
     ),
     enemies: [],
-    bombs: [],
     nextWave: planWave({ config, rng }, config.wave.firstTick),
-    returningEnemies: 0,
     nextId: 0,
     events: [],
   };
-}
-
-/** 止まっている間は右へ回り続け、ボタンを押している間は向いているほうへ進む */
-function updatePlayer(world: World, player: Player, input: PlayerInput): void {
-  player.cooldown = Math.max(0, player.cooldown - 1);
-  player.grace = Math.max(0, player.grace - 1);
-  if (!isStanding(player)) return;
-  const { speed, turnSpeed } = world.config.player;
-  if (input.isMoving) {
-    player.x += Math.cos(player.angle) * speed;
-    player.y += Math.sin(player.angle) * speed;
-  } else {
-    player.angle += turnSpeed;
-  }
-  clampToArena(world, player, player.radius);
-  if (input.isFirePressed && player.cooldown === 0) rollBomb(world, player);
-}
-
-function touchEnemies(world: World): void {
-  const walkers = world.enemies.filter(isStanding);
-  for (const player of world.players) {
-    if (!isStanding(player)) continue;
-    if (walkers.some((enemy) => isTouching(player, enemy))) {
-      downPlayer(world, player, { kind: "enemy" });
-    }
-  }
-}
-
-function reviveFriends(world: World): void {
-  const { reviveDistance, graceTicks } = world.config.player;
-  const helpers = world.players.filter(isStanding);
-  for (const player of world.players) {
-    if (!player.isDown || player.flight !== null) continue;
-    const helper = helpers.find(
-      (other) => distance(other, player) <= reviveDistance,
-    );
-    if (helper === undefined) continue;
-    player.isDown = false;
-    player.grace = graceTicks;
-    helper.stats.revives += 1;
-    world.events.push({
-      kind: "revived",
-      x: player.x,
-      y: player.y,
-      playerId: player.id,
-      byId: helper.id,
-    });
-  }
 }
 
 /** 1 tick 進める。inputs は players と同じ並び */
@@ -121,19 +77,18 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   }
 
   updateWaves(world);
-  const landed = advanceFlights([...world.players, ...world.enemies]);
-  resolveLandings(world, landed);
-  world.enemies = world.enemies.filter((enemy) => !enemy.isDown);
   for (const player of world.players) {
     updatePlayer(world, player, inputs[player.id] ?? NO_INPUT);
   }
   updateEnemies(world);
-  // 助けに来た人が同じ tick に倒れても、蘇生は間に合ったことにする
-  reviveFriends(world);
+  touchFriends(world);
+  touchLitPlayers(world);
   touchEnemies(world);
-  updateBombs(world);
 
-  if (world.players.every((player) => player.isDown)) world.outcome = "lost";
-  else if (world.tick >= world.config.match.durationTicks)
+  // 火がつき直して転がっている人がいれば、まだ終わらない
+  if (world.players.every(({ mode }) => mode === "down")) {
+    world.outcome = "lost";
+  } else if (world.tick >= world.config.match.durationTicks) {
     world.outcome = "won";
+  }
 }

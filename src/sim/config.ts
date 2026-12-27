@@ -1,11 +1,25 @@
-import { ARENA, BLAST, BOMB, ENEMY, MATCH, PLAYER, WAVE } from "../data";
+import {
+  ARENA,
+  ASSIST,
+  ENEMIES,
+  EXPLOSION,
+  KNOCK,
+  MATCH,
+  PLAYER,
+  REKINDLE,
+  ROLL,
+  WAVE,
+} from "../data";
 
 const DEFAULT_CONFIG = {
   arena: ARENA,
   player: PLAYER,
-  bomb: BOMB,
-  blast: BLAST,
-  enemy: ENEMY,
+  assist: ASSIST,
+  explosion: EXPLOSION,
+  roll: ROLL,
+  rekindle: REKINDLE,
+  enemies: ENEMIES,
+  knock: KNOCK,
   wave: WAVE,
   match: MATCH,
 };

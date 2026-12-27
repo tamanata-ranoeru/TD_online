@@ -15,6 +15,12 @@ export function directionTo(from: Point, to: Point, fallback: Point): Point {
     : { x: (to.x - from.x) / length, y: (to.y - from.y) / length };
 }
 
+export const angleTo = (point: Point): number => Math.atan2(point.y, point.x);
+
+/** from から to へ回る角度のうち、小さいほう。-π から π */
+export const angleBetween = (from: number, to: number): number =>
+  Math.atan2(Math.sin(to - from), Math.cos(to - from));
+
 /** いちばん近いもの。候補がなければ null */
 export function nearest<T extends Point>(
   from: Point,

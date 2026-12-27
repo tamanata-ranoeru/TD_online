@@ -25,14 +25,15 @@ function waveSize(world: World): number {
   const { sizeStart, sizeEnd, sizePerPlayer, maxEnemies } = world.config.wave;
   const forTwo = lerp(sizeStart, sizeEnd, progress(world));
   const scale = 1 + (world.players.length - 2) * sizePerPlayer;
-  const size = Math.round(forTwo * scale) + world.returningEnemies;
+  const size = Math.round(forTwo * scale);
   return Math.min(size, maxEnemies - world.enemies.length);
 }
 
 /** 画面の外に、ひとかたまりで出す */
 function spawnWave(world: World): void {
   const { width, height } = world.config.arena;
-  const { radius } = world.config.enemy;
+  const type = "walker";
+  const { radius } = world.config.enemies[type];
   const { x, y } = world.nextWave;
   const size = waveSize(world);
   const spread = Math.sqrt(Math.max(0, size)) * world.config.wave.spacing;
@@ -44,19 +45,18 @@ function spawnWave(world: World): void {
     const spawnX = x + outX * (spread + radius) + Math.cos(angle) * far;
     const spawnY = y + outY * (spread + radius) + Math.sin(angle) * far;
     world.enemies.push({
-      kind: "enemy",
       id: world.nextId++,
+      type,
       x: spawnX,
       y: spawnY,
       prevX: spawnX,
       prevY: spawnY,
+      vx: 0,
+      vy: 0,
       radius,
-      flight: null,
-      isDown: false,
-      isFleeing: false,
+      knocked: 0,
     });
   }
-  world.returningEnemies = 0;
 }
 
 export function updateWaves(world: World): void {

@@ -1,21 +1,11 @@
-import { isStanding } from "./body";
+import { isUp } from "./contacts";
 import { directionTo, distance, lerp, nearest } from "./geometry";
 import type { Enemy, World } from "./types";
+import { pushOutOfPillars } from "./walls";
 
 /** 試合がどこまで進んだか。0 から 1 */
 export const progress = (world: World): number =>
   Math.min(1, world.tick / world.config.match.durationTicks);
-
-const isLone = (world: World, enemy: Enemy): boolean => {
-  const { neighborDistance, loneNeighbors } = world.config.enemy;
-  let count = 0;
-  for (const other of world.enemies) {
-    if (other === enemy || distance(enemy, other) > neighborDistance) continue;
-    count += 1;
-    if (count >= loneNeighbors) return false;
-  }
-  return true;
-};
 
 /** 重なった敵どうしを、半分ずつ押し離す */
 function separate(a: Enemy, b: Enemy): void {
@@ -28,40 +18,29 @@ function separate(a: Enemy, b: Enemy): void {
   b.y -= (out.y * overlap) / 2;
 }
 
-/** 逃げきったか。画面の外で消えて、次の群れに加わる */
-const hasEscaped = (world: World, enemy: Enemy): boolean => {
-  const { width, height } = world.config.arena;
-  const { exitDistance } = world.config.enemy;
-  return (
-    enemy.isFleeing &&
-    (enemy.x < -exitDistance ||
-      enemy.y < -exitDistance ||
-      enemy.x > width + exitDistance ||
-      enemy.y > height + exitDistance)
-  );
-};
-
-/** 群れは、いちばん近い立っている人へ向かう。はぐれた敵は逃げる */
+/** いちばん近い、火のついている人へ向かう。弾かれている間は滑る */
 export function updateEnemies(world: World): void {
-  const { speedStart, speedEnd, fleeSpeed } = world.config.enemy;
-  const speed = lerp(speedStart, speedEnd, progress(world));
-  const targets = world.players.filter((player) => !player.isDown);
-  const walkers = world.enemies.filter(isStanding);
-
-  for (const enemy of walkers) {
-    enemy.isFleeing = isLone(world, enemy);
+  const { keepPerTick } = world.config.knock;
+  const targets = world.players.filter(isUp);
+  for (const enemy of world.enemies) {
+    if (enemy.knocked > 0) {
+      enemy.knocked -= 1;
+      enemy.x += enemy.vx;
+      enemy.y += enemy.vy;
+      enemy.vx *= keepPerTick;
+      enemy.vy *= keepPerTick;
+      continue;
+    }
     const target = nearest(enemy, targets);
     if (target === null) continue;
+    const { speedStart, speedEnd } = world.config.enemies[enemy.type];
+    const speed = lerp(speedStart, speedEnd, progress(world));
     const toward = directionTo(enemy, target, { x: 1, y: 0 });
-    const step = enemy.isFleeing ? -fleeSpeed : speed;
-    enemy.x += toward.x * step;
-    enemy.y += toward.y * step;
+    enemy.x += toward.x * speed;
+    enemy.y += toward.y * speed;
   }
-  for (const [index, a] of walkers.entries()) {
-    for (const b of walkers.slice(index + 1)) separate(a, b);
+  for (const [index, a] of world.enemies.entries()) {
+    for (const b of world.enemies.slice(index + 1)) separate(a, b);
   }
-
-  const staying = world.enemies.filter((enemy) => !hasEscaped(world, enemy));
-  world.returningEnemies += world.enemies.length - staying.length;
-  world.enemies = staying;
+  for (const enemy of world.enemies) pushOutOfPillars(world, enemy);
 }

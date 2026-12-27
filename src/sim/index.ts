@@ -4,13 +4,12 @@ export { worldHash } from "./hash";
 export { createRng, type Rng } from "./rng";
 export type {
   Body,
-  Bomb,
-  DownCause,
   Enemy,
   GameEvent,
   Outcome,
   Player,
   PlayerInput,
+  PlayerMode,
   Point,
   World,
 } from "./types";

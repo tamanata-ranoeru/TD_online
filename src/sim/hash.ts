@@ -9,9 +9,10 @@ export function worldHash(world: World): number {
   };
   mix(world.tick);
   mix(["playing", "won", "lost"].indexOf(world.outcome));
-  for (const body of [...world.players, ...world.enemies]) {
-    [body.x, body.y, body.isDown ? 1 : 0].forEach(mix);
+  for (const player of world.players) {
+    const mode = ["walking", "rolling", "down", "lit"].indexOf(player.mode);
+    [player.x, player.y, player.recharge, mode].forEach(mix);
   }
-  for (const bomb of world.bombs) [bomb.x, bomb.y].forEach(mix);
+  for (const enemy of world.enemies) [enemy.x, enemy.y].forEach(mix);
   return hash >>> 0;
 }

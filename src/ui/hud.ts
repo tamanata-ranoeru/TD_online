@@ -1,7 +1,7 @@
-import { MAX_PLAYERS, TICK_RATE } from "../data";
+import { TICK_RATE } from "../data";
 import type { GameEvent, World } from "../sim";
 import { button, element } from "./dom";
-import { KEYS } from "./input";
+import { KEYS, codesOf } from "./input";
 
 /** 描画の色と同じ並び */
 const PLAYERS = [
@@ -21,11 +21,14 @@ export type StartOptions = {
   humans: number;
   /** 足りない分を自動操作で埋めて、4 人にする */
   fillsWithBots: boolean;
+  /** 敵も仲間も出さず、動きだけを試す。時間切れもない。ふつうの試合なら null */
+  practice: { isQuickRecharge: boolean } | null;
 };
 
 export type HudState = {
   screen: Screen;
   world: World | null;
+  isPractice: boolean;
   isKeyDown: (code: string) => boolean;
 };
 
@@ -42,12 +45,9 @@ function describe(event: GameEvent): string | null {
   }
   if (event.kind !== "playerDown") return null;
   const victim = nameOf(event.playerId);
-  const { cause } = event;
-  if (cause.kind === "enemy") return `${victim}が群れに飲まれた`;
-  const culprit = cause.byId === event.playerId ? "自分" : nameOf(cause.byId);
-  const partner =
-    cause.withPlayerId === null ? "敵" : nameOf(cause.withPlayerId);
-  return `${victim}、${culprit}の爆弾で${partner}と激突`;
+  return event.byId === null
+    ? `${victim}の火が消えた`
+    : `${nameOf(event.byId)}が${victim}を群れへ転がした!`;
 }
 
 function describeResult({ players }: World): string {
@@ -56,9 +56,10 @@ function describeResult({ players }: World): string {
       [
         nameOf(id),
         `倒した敵 ${String(stats.enemiesDowned).padStart(3)}`,
-        `倒した仲間 ${String(stats.friendsDowned).padStart(2)}`,
+        `最長 ${String(stats.bestChain).padStart(2)} 連続`,
+        `仲間を消した ${String(stats.friendsDowned).padStart(2)}`,
         `起こした ${String(stats.revives).padStart(2)}`,
-        `倒れた ${String(stats.downs).padStart(2)}`,
+        `消えた ${String(stats.downs).padStart(2)}`,
       ].join("  "),
     )
     .join("\n");
@@ -75,10 +76,10 @@ export function createHud(
   const title = element("div", "", overlay);
   element("div", "hud-big", title, "2 分間、生き残れ");
   const rules = [
-    "止まっている間は回り続ける。押している間、向いているほうへ進む",
-    "爆弾を転がして、敵を吹き飛ばせ。壁では跳ね返る",
-    "飛んだ先で誰かにぶつかると、敵も味方も倒れる",
-    "倒れた仲間は、触れば起きる。全員倒れたら終わり",
+    "ボタンで自分が爆発し、押している方向へ転がる。敵は爆風でだけ倒せる",
+    "転がっている間は無敵。敵に当たるたび遅くなり、止まって触られると火が消える",
+    "敵を倒せば、すぐ次が爆発できる。空振りすると、しばらく爆発できない",
+    "火が消えた仲間は、爆風で転がすと爆発して起きる。全員消えたら終わり",
   ];
   element("div", "hud-rules", title, rules.join("\n"));
   const keyTable = element("div", "hud-keys", title);
@@ -86,11 +87,12 @@ export function createHud(
     const row = element("div", "hud-key-row", keyTable);
     row.style.color = PLAYERS[id]?.color ?? "";
     element("span", "", row, nameOf(id));
+    const { move, fire } = codesOf(keys);
     return [
-      { code: keys.move, label: `${keys.moveLabel} 進む` },
-      { code: keys.fire, label: `${keys.fireLabel} 爆弾` },
-    ].map(({ code, label }) => ({
-      code,
+      { codes: move, label: `${keys.moveLabel} 動く` },
+      { codes: fire, label: `${keys.fireLabel} 爆発` },
+    ].map(({ codes, label }) => ({
+      codes,
       el: element("span", "hud-key", row, label),
     }));
   });
@@ -98,7 +100,7 @@ export function createHud(
     "div",
     "hud-note",
     title,
-    "押すと光る。全員で同時に押して、光らないキーがないか確かめる",
+    "押すと光る。2 人なら同時に押して、光らないキーがないか確かめる。1 人なら、どちらのキーでも動く",
   );
 
   const result = element("div", "", overlay);
@@ -110,15 +112,28 @@ export function createHud(
   const fill = element("input", "", fillLabel);
   fill.type = "checkbox";
   fill.checked = true;
-  fillLabel.append(" 足りない人数を自動操作で埋める");
+  fillLabel.append(" 自動操作の仲間を足して、4 人にする");
   const buttons = element("div", "button-row", controls);
-  for (let humans = 1; humans <= MAX_PLAYERS; humans++) {
+  for (let humans = 1; humans <= KEYS.length; humans++) {
     const start = button(buttons, `${String(humans)} 人で遊ぶ`, () => {
       // 焦点が残ると、次の Enter がこのボタンを押してしまう
       start.blur();
-      onStart({ humans, fillsWithBots: fill.checked });
+      onStart({ humans, fillsWithBots: fill.checked, practice: null });
     });
   }
+  const practiceRow = element("div", "button-row", controls);
+  const practice = button(practiceRow, "敵も仲間もなしで、動きを試す", () => {
+    practice.blur();
+    onStart({
+      humans: 1,
+      fillsWithBots: false,
+      practice: { isQuickRecharge: quick.checked },
+    });
+  });
+  const quickLabel = element("label", "hud-fill", controls);
+  const quick = element("input", "", quickLabel);
+  quick.type = "checkbox";
+  quickLabel.append(" 動きを試すとき、敵を倒した後の速さで次の爆発を出せる");
   const note = element("div", "hud-note", controls);
 
   const paused = element("div", "hud-big", overlay, "一時停止中");
@@ -138,13 +153,15 @@ export function createHud(
     reset() {
       feed.replaceChildren();
     },
-    update({ screen, world, isKeyDown }) {
+    update({ screen, world, isPractice, isKeyDown }) {
       const isOver = world !== null && world.outcome !== "playing";
       const isTitle = screen === "title";
       timer.hidden = world === null;
       if (world !== null) {
         const left = world.config.match.durationTicks - world.tick;
-        timer.textContent = String(Math.ceil(left / TICK_RATE));
+        timer.textContent = isPractice
+          ? "Esc で戻る"
+          : String(Math.ceil(left / TICK_RATE));
       }
       overlay.hidden = screen === "playing" && !isOver;
       title.hidden = !isTitle;
@@ -159,8 +176,8 @@ export function createHud(
         resultTable.textContent = describeResult(world);
       }
       if (isTitle) {
-        for (const { code, el } of keyCells) {
-          el.classList.toggle("is-down", isKeyDown(code));
+        for (const { codes, el } of keyCells) {
+          el.classList.toggle("is-down", codes.some(isKeyDown));
         }
       }
     },
