@@ -26,7 +26,7 @@ export type Scene = {
   addEvents(events: readonly GameEvent[], world: World): void;
   /**
    * alpha は次の tick までの進み具合(0〜1)、elapsed は前の描画からの秒数。
-   * followId の人がいつも上を向くように画面を回す。null なら全体を映して動かさない
+   * followId の人が上を向くように画面を回す。null なら全体を映して動かさない
    */
   draw(
     world: World | null,

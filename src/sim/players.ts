@@ -41,8 +41,8 @@ function updateFire(world: World, player: Player, input: PlayerInput): void {
 }
 
 function walk(world: World, player: Player, input: PlayerInput): void {
-  if (!input.isForward) return;
-  const { walkSpeed } = world.config.player;
+  const { canWalk, walkSpeed } = world.config.player;
+  if (!canWalk || !input.isForward) return;
   player.x += Math.cos(player.angle) * walkSpeed;
   player.y += Math.sin(player.angle) * walkSpeed;
   clampToArena(world, player);

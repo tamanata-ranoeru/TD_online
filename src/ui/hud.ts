@@ -1,4 +1,4 @@
-import { TICK_RATE, type RechargeMode } from "../data";
+import { PLAYER, TICK_RATE, type RechargeMode } from "../data";
 import type { GameEvent, World } from "../sim";
 import { button, element } from "./dom";
 import { KEYS, codesOf } from "./input";
@@ -18,7 +18,7 @@ const FEED_MS = 5000;
 export type Screen = "title" | "playing" | "paused";
 
 export type StartOptions = {
-  /** 自分がいつも上を向くように、画面のほうを回す。1 人で操作するときだけ効く */
+  /** 自分が上を向くように、画面のほうを回す。1 人で操作するときだけ効く */
   rotatesView: boolean;
   rechargeMode: RechargeMode;
   humans: number;
@@ -93,7 +93,9 @@ export function createHud(
     const { turn, forward, fire } = codesOf(keys);
     return [
       { codes: turn, label: `${keys.turnLabel} 回る` },
-      { codes: forward, label: `${keys.forwardLabel} 進む` },
+      ...(PLAYER.canWalk
+        ? [{ codes: forward, label: `${keys.forwardLabel} 進む` }]
+        : []),
       { codes: fire, label: `${keys.fireLabel} 爆発` },
     ].map(({ codes, label }) => ({
       codes,

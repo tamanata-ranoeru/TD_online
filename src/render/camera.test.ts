@@ -20,11 +20,10 @@ const toScreen = (
 };
 
 describe("createCamera", () => {
-  it("歩いている間は、向いているほうが画面の上になる", () => {
-    const camera = createCamera();
+  it("始まりは、向いているほうが画面の上になる", () => {
     for (const angle of [0, 1, 4]) {
       const target = { x: 100, y: 80, angle, isRolling: false };
-      const view = camera.update(target, FRAME);
+      const view = createCamera().update(target, FRAME);
       const ahead = toScreen(
         view,
         100 + Math.cos(angle) * 10,
@@ -35,20 +34,42 @@ describe("createCamera", () => {
     }
   });
 
-  it("転がっている間は画面が動かず、止まると追いつく", () => {
+  it("回ると、画面は遅れてゆっくり付いてくる", () => {
+    const camera = createCamera();
+    const start = { x: 100, y: 80, angle: 0, isRolling: false };
+    const before = camera.update(start, FRAME).rotation;
+    const turned = { ...start, angle: 1 };
+    let view = camera.update(turned, FRAME);
+    expect(before - view.rotation).toBeGreaterThan(0);
+    expect(before - view.rotation).toBeLessThan(0.1);
+    for (let i = 0; i < 240; i++) view = camera.update(turned, FRAME);
+    expect(before - view.rotation).toBeCloseTo(1);
+  });
+
+  it("転がっている間は、向きは止まり、位置は遅れて付いていく", () => {
     const camera = createCamera();
     const start = { x: 100, y: 80, angle: 0, isRolling: false };
     const before = camera.update(start, FRAME);
+    const rolling = { x: 150, y: 80, angle: 2, isRolling: true };
+    const first = camera.update(rolling, FRAME);
+    expect(first.rotation).toBeCloseTo(before.rotation);
+    expect(first.x).toBeGreaterThan(100);
+    expect(first.x).toBeLessThan(110);
+    let later = first;
+    for (let i = 0; i < 20; i++) later = camera.update(rolling, FRAME);
+    expect(later.x).toBeGreaterThan(first.x + 20);
+    expect(later.rotation).toBeCloseTo(before.rotation);
+  });
+
+  it("止まると、今の位置と向きに追いつく", () => {
+    const camera = createCamera();
+    camera.update({ x: 100, y: 80, angle: 0, isRolling: false }, FRAME);
     const rolling = { x: 150, y: 90, angle: 2, isRolling: true };
     const during = camera.update(rolling, FRAME);
-    expect(during.x).toBeCloseTo(before.x);
-    expect(during.y).toBeCloseTo(before.y);
-    expect(during.rotation).toBeCloseTo(before.rotation);
-
     const stopped = { ...rolling, isRolling: false };
     let after = camera.update(stopped, FRAME);
-    expect(after.rotation).toBeCloseTo(before.rotation, 0);
-    for (let i = 0; i < 120; i++) after = camera.update(stopped, FRAME);
+    expect(Math.abs(after.rotation - during.rotation)).toBeLessThan(0.5);
+    for (let i = 0; i < 300; i++) after = camera.update(stopped, FRAME);
     expect(after.x).toBeCloseTo(150);
     expect(after.rotation).toBeCloseTo(-2 - Math.PI / 2);
   });

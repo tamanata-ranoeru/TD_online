@@ -3,8 +3,12 @@ import type { Point } from "../sim";
 
 /** 画面のどこに自分を置くか。前がよく見えるよう、真ん中より下 */
 const ANCHOR = { x: SCREEN_WIDTH / 2, y: SCREEN_HEIGHT * 0.62 };
-/** 転がりが止まった後、画面が追いつく速さ。大きいほど速い */
+/** 転がりが止まった後、位置が追いつく速さ。大きいほど速い */
 const CATCH_UP_PER_SECOND = 8;
+/** 画面の向きが、自分の向きを追いかける速さ。小さいほど、ゆっくり付いてくる */
+const TURN_PER_SECOND = 3;
+/** 転がっている間に、位置が追いかける速さ。遅らせて、自分が画面の中を飛んで見えるようにする */
+const FOLLOW_PER_SECOND = 5;
 /** 続けて爆発して遠くへ行っても、画面の端からこれより外へは出さない */
 const EDGE_MARGIN = 36;
 
@@ -13,7 +17,7 @@ export type View = Point & { rotation: number; anchor: Point };
 
 export type CameraTarget = Point & {
   angle: number;
-  /** 転がっている。画面を止める */
+  /** 転がっている。画面の向きを止め、位置は遅れて付いていく */
   isRolling: boolean;
 };
 
@@ -56,46 +60,44 @@ function keepInside(center: Point, target: Point, rotation: number): Point {
   return { x: target.x - back.x, y: target.y - back.y };
 }
 
-/** 自分がいつも画面の上を向くように、世界のほうを回す */
+/** elapsed 秒の間に、残りの差のどれだけを縮めるか */
+const approach = (perSecond: number, elapsed: number): number =>
+  1 - Math.exp(-perSecond * elapsed);
+
+/** 自分が画面の上を向くように、世界のほうをゆっくり回す */
 export function createCamera(): Camera {
-  /**
-   * 自分の位置と向きからの、画面のずれ。転がっている間に開き、止まると 0 に戻る。
-   * 0 の間は画面が自分にぴったり付いていくので、回る操作が遅れて見えない
-   */
-  let lag = { x: 0, y: 0, angle: 0 };
   let last: (Point & { angle: number }) | null = null;
+  /** 転がっている間に開いた、自分の位置とのずれ。歩いている間に 0 へ戻る */
+  let lag: Point = { x: 0, y: 0 };
 
   return {
     reset() {
       last = null;
-      lag = { x: 0, y: 0, angle: 0 };
+      lag = { x: 0, y: 0 };
     },
     update(target, elapsed) {
       if (target === null) return FIXED;
-      if (target.isRolling && last !== null) {
-        const center = keepInside(last, target, -last.angle - Math.PI / 2);
-        const turn = last.angle - target.angle;
-        lag = {
-          x: center.x - target.x,
-          y: center.y - target.y,
-          // 何周も回っていても、近いほうから追いつく
-          angle: Math.atan2(Math.sin(turn), Math.cos(turn)),
+      let { x, y, angle } = last ?? target;
+      if (target.isRolling) {
+        const follow = approach(FOLLOW_PER_SECOND, elapsed);
+        const moved = {
+          x: x + (target.x - x) * follow,
+          y: y + (target.y - y) * follow,
         };
+        ({ x, y } = keepInside(moved, target, -angle - Math.PI / 2));
+        lag = { x: x - target.x, y: y - target.y };
       } else {
-        const keep = Math.exp(-CATCH_UP_PER_SECOND * elapsed);
-        lag = { x: lag.x * keep, y: lag.y * keep, angle: lag.angle * keep };
+        const keep = 1 - approach(CATCH_UP_PER_SECOND, elapsed);
+        lag = { x: lag.x * keep, y: lag.y * keep };
+        x = target.x + lag.x;
+        y = target.y + lag.y;
+        // 何周も回っていても、近いほうから追いかける
+        const turn = target.angle - angle;
+        const nearest = Math.atan2(Math.sin(turn), Math.cos(turn));
+        angle += nearest * approach(TURN_PER_SECOND, elapsed);
       }
-      last = {
-        x: target.x + lag.x,
-        y: target.y + lag.y,
-        angle: target.angle + lag.angle,
-      };
-      return {
-        x: last.x,
-        y: last.y,
-        rotation: -last.angle - Math.PI / 2,
-        anchor: ANCHOR,
-      };
+      last = { x, y, angle };
+      return { x, y, rotation: -angle - Math.PI / 2, anchor: ANCHOR };
     },
   };
 }

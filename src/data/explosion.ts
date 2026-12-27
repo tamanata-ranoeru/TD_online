@@ -25,11 +25,11 @@ export const EXPLOSION = {
 
 /** 転がり。爆発した本人も、巻き込まれた味方も同じ */
 export const ROLL = {
-  startSpeed: perSecond(250),
+  startSpeed: perSecond(400),
   /** これより遅くなったら止まる */
   stopSpeed: perSecond(50),
-  /** 1 tick ごとに残る速さの割合。何にも当たらなければ 0.8 秒ほどで止まる */
-  keepPerTick: Math.exp(perSecond(-2)),
+  /** 1 tick ごとに残る速さの割合。何にも当たらなければ 0.65 秒ほど、110 ドットほどで止まる */
+  keepPerTick: Math.exp(perSecond(-3.2)),
   /** 回るキーを押している間に、転がる道筋が曲がる速さ(ラジアン) */
   steerSpeed: perSecond((110 * Math.PI) / 180),
   /** 壁や柱で跳ね返ったときに残る速さの割合 */

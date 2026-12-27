@@ -95,7 +95,8 @@ export function botInput(world: World, player: Player): PlayerInput {
     enemy !== null && distance(player, enemy) < BOT.panicDistance;
   const isWorthIt =
     countEnemies(world, player, radius) >= BOT.wantedKills ||
-    (friend !== null && distance(player, friend) < radius);
+    (friend !== null &&
+      (distance(player, friend) < radius || !world.config.player.canWalk));
 
   const wantsRoll = canExplode(player) && (isWorthIt || isPanicking);
   const goal = wantsRoll

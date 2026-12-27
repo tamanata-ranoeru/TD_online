@@ -20,6 +20,7 @@ function stillWorld(playerCount: number): World {
   config.arena = { width: 400, height: 400, wall: 0, pillars: [] };
   Object.assign(config.player, {
     radius: 5,
+    canWalk: true,
     walkSpeed: 1,
     turnSpeed: 0.1,
     turnStartRatio: 0.5,
@@ -118,6 +119,14 @@ describe("回る、進む", () => {
     expect(me.y).toBeCloseTo(201);
     step(world, [NO_INPUT]);
     expect(me.y).toBeCloseTo(201);
+  });
+
+  it("歩けない設定なら、前を押しても動かない", () => {
+    const world = stillWorld(1);
+    world.config.player.canWalk = false;
+    const { x } = player(world, 0);
+    run(world, 5, [FORWARD]);
+    expect(player(world, 0).x).toBe(x);
   });
 
   it("押している間だけ回り、離すとすぐ止まる", () => {
