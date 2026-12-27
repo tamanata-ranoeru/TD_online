@@ -63,7 +63,8 @@ export type Bomb = Point & {
 export type NextWave = Point & { tick: number };
 
 export type PlayerInput = {
-  isTurning: boolean;
+  /** 押している間は、回るのをやめて、向いているほうへ進む */
+  isMoving: boolean;
   /** この tick に爆弾のボタンを押したか */
   isFirePressed: boolean;
 };

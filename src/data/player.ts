@@ -4,10 +4,10 @@ export const MAX_PLAYERS = 4;
 
 export const PLAYER = {
   radius: 6,
-  /** 常に前進する速さ */
+  /** ボタンを押している間に進む速さ */
   speed: perSecond(62),
-  /** ボタンを押している間に回る速さ(ラジアン) */
-  turnSpeed: perSecond((260 * Math.PI) / 180),
+  /** 止まっている間に回り続ける速さ(ラジアン)。2 秒で 1 周 */
+  turnSpeed: perSecond((180 * Math.PI) / 180),
   /** 倒れた仲間に、この距離まで近づくとタッチになる */
   reviveDistance: 15,
   /** 復活した直後に倒れない時間。群れの中で起きてもすぐ倒れないように */

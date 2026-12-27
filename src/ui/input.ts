@@ -1,21 +1,21 @@
 import type { PlayerInput } from "../sim";
 
 type KeyPair = {
-  turn: string;
+  move: string;
   fire: string;
-  turnLabel: string;
+  moveLabel: string;
   fireLabel: string;
 };
 
 /** 1 台のキーボードを囲む 4 人分のキー。手がぶつからないよう、左右に離してある */
 export const KEYS: readonly KeyPair[] = [
-  { turn: "KeyQ", fire: "KeyW", turnLabel: "Q", fireLabel: "W" },
-  { turn: "KeyC", fire: "KeyV", turnLabel: "C", fireLabel: "V" },
-  { turn: "KeyI", fire: "KeyO", turnLabel: "I", fireLabel: "O" },
-  { turn: "ArrowLeft", fire: "ArrowRight", turnLabel: "←", fireLabel: "→" },
+  { move: "KeyQ", fire: "KeyW", moveLabel: "Q", fireLabel: "W" },
+  { move: "KeyC", fire: "KeyV", moveLabel: "C", fireLabel: "V" },
+  { move: "KeyI", fire: "KeyO", moveLabel: "I", fireLabel: "O" },
+  { move: "ArrowLeft", fire: "ArrowRight", moveLabel: "←", fireLabel: "→" },
 ];
 
-const GAME_KEYS = new Set(KEYS.flatMap(({ turn, fire }) => [turn, fire]));
+const GAME_KEYS = new Set(KEYS.flatMap(({ move, fire }) => [move, fire]));
 
 export type Input = {
   /** tick ごとに 1 人 1 回呼ぶ */
@@ -52,9 +52,9 @@ export function createInput(target: Window, onConfirm: () => void): Input {
   return {
     sample(playerId) {
       const keys = KEYS[playerId];
-      if (keys === undefined) return { isTurning: false, isFirePressed: false };
+      if (keys === undefined) return { isMoving: false, isFirePressed: false };
       return {
-        isTurning: down.has(keys.turn),
+        isMoving: down.has(keys.move),
         isFirePressed: pressed.delete(keys.fire),
       };
     },

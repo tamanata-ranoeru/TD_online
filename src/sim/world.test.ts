@@ -5,14 +5,14 @@ import { worldHash } from "./hash";
 import type { Enemy, World } from "./types";
 import { NO_INPUT, createWorld, step } from "./world";
 
-/** 群れが出ず、誰も歩かない世界。数値はテストの中で決める */
+/** 群れが出ず、誰も歩かず回らない世界。数値はテストの中で決める */
 function stillWorld(playerCount: number): World {
   const config = defaultConfig();
   config.arena = { width: 400, height: 400, wall: 0 };
   Object.assign(config.player, {
     radius: 5,
     speed: 0,
-    turnSpeed: 0.1,
+    turnSpeed: 0,
     reviveDistance: 12,
     graceTicks: 5,
   });
@@ -87,20 +87,21 @@ function placeBomb(world: World, x: number, y: number, ownerId = 0): void {
 }
 
 describe("操作", () => {
-  it("常に前進し、ボタンを押している間だけ回る", () => {
+  it("止まっている間は回り続け、ボタンを押している間だけ、回らずに進む", () => {
     const world = stillWorld(1);
-    world.config.player.speed = 2;
+    Object.assign(world.config.player, { speed: 2, turnSpeed: 0.1 });
     const me = player(world, 0);
-    step(world, [NO_INPUT]);
+    step(world, [{ isMoving: true, isFirePressed: false }]);
     expect(me.x).toBe(22);
     expect(me.angle).toBe(0);
-    step(world, [{ isTurning: true, isFirePressed: false }]);
+    step(world, [NO_INPUT]);
+    expect(me.x).toBe(22);
     expect(me.angle).toBeCloseTo(0.1);
   });
 
   it("爆弾は、待ち時間が終わるまで次を転がせない", () => {
     const world = stillWorld(1);
-    const fire = [{ isTurning: false, isFirePressed: true }];
+    const fire = [{ isMoving: false, isFirePressed: true }];
     for (let i = 0; i < 10; i++) step(world, fire);
     expect(world.bombs).toHaveLength(1);
     step(world, fire);
@@ -111,7 +112,7 @@ describe("操作", () => {
 describe("爆弾", () => {
   it("転がした瞬間は、本人に当たらない", () => {
     const world = stillWorld(1);
-    step(world, [{ isTurning: false, isFirePressed: true }]);
+    step(world, [{ isMoving: false, isFirePressed: true }]);
     const events = run(world, 5);
     expect(events).toHaveLength(0);
     expect(world.bombs).toHaveLength(1);
@@ -120,7 +121,7 @@ describe("爆弾", () => {
   it("壁で跳ね返り、戻ってきたら本人にも当たる", () => {
     const world = stillWorld(1);
     Object.assign(player(world, 0), { x: 340, y: 200 });
-    step(world, [{ isTurning: false, isFirePressed: true }]);
+    step(world, [{ isMoving: false, isFirePressed: true }]);
     const kinds = run(world, 40).map((event) => event.kind);
     expect(kinds).toEqual(["bounced", "exploded"]);
     expect(player(world, 0).isDown).toBe(false);

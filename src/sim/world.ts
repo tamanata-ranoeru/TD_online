@@ -13,7 +13,7 @@ import { createRng } from "./rng";
 import type { Player, PlayerInput, World } from "./types";
 import { planWave, updateWaves } from "./waves";
 
-export const NO_INPUT: PlayerInput = { isTurning: false, isFirePressed: false };
+export const NO_INPUT: PlayerInput = { isMoving: false, isFirePressed: false };
 
 function createPlayer(id: number, count: number, config: SimConfig): Player {
   // 中心を囲んで、外を向いて並ぶ
@@ -62,15 +62,18 @@ export function createWorld(
   };
 }
 
-/** 常に前進する。ボタンを押している間は右へ回る */
+/** 止まっている間は右へ回り続け、ボタンを押している間は向いているほうへ進む */
 function updatePlayer(world: World, player: Player, input: PlayerInput): void {
   player.cooldown = Math.max(0, player.cooldown - 1);
   player.grace = Math.max(0, player.grace - 1);
   if (!isStanding(player)) return;
   const { speed, turnSpeed } = world.config.player;
-  if (input.isTurning) player.angle += turnSpeed;
-  player.x += Math.cos(player.angle) * speed;
-  player.y += Math.sin(player.angle) * speed;
+  if (input.isMoving) {
+    player.x += Math.cos(player.angle) * speed;
+    player.y += Math.sin(player.angle) * speed;
+  } else {
+    player.angle += turnSpeed;
+  }
   clampToArena(world, player, player.radius);
   if (input.isFirePressed && player.cooldown === 0) rollBomb(world, player);
 }

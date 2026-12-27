@@ -75,6 +75,7 @@ export function createHud(
   const title = element("div", "", overlay);
   element("div", "hud-big", title, "2 分間、生き残れ");
   const rules = [
+    "止まっている間は回り続ける。押している間、向いているほうへ進む",
     "爆弾を転がして、敵を吹き飛ばせ。壁では跳ね返る",
     "飛んだ先で誰かにぶつかると、敵も味方も倒れる",
     "倒れた仲間は、触れば起きる。全員倒れたら終わり",
@@ -86,7 +87,7 @@ export function createHud(
     row.style.color = PLAYERS[id]?.color ?? "";
     element("span", "", row, nameOf(id));
     return [
-      { code: keys.turn, label: `${keys.turnLabel} 回る` },
+      { code: keys.move, label: `${keys.moveLabel} 進む` },
       { code: keys.fire, label: `${keys.fireLabel} 爆弾` },
     ].map(({ code, label }) => ({
       code,
