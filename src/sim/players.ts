@@ -40,9 +40,9 @@ function updateFire(world: World, player: Player, input: PlayerInput): void {
   player.buffer = Math.max(0, player.buffer - 1);
 }
 
-function walk(world: World, player: Player, input: PlayerInput): void {
-  const { canWalk, walkSpeed } = world.config.player;
-  if (!canWalk || !input.isForward) return;
+/** 転がっていない間は、いつも向いているほうへ進む */
+function walk(world: World, player: Player): void {
+  const { walkSpeed } = world.config.player;
   player.x += Math.cos(player.angle) * walkSpeed;
   player.y += Math.sin(player.angle) * walkSpeed;
   clampToArena(world, player);
@@ -68,6 +68,6 @@ export function updatePlayer(
     case "rolling":
       updateFire(world, player, input);
   }
-  if (player.mode === "walking") walk(world, player, input);
+  if (player.mode === "walking") walk(world, player);
   else if (!advanceRoll(world, player, input)) stopRolling(world, player);
 }

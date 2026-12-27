@@ -1,4 +1,4 @@
-import { PLAYER, TICK_RATE } from "../data";
+import { TICK_RATE } from "../data";
 import type { GameEvent, World } from "../sim";
 import { button, element } from "./dom";
 import { KEYS } from "./input";
@@ -76,9 +76,9 @@ export function createHud(
   const title = element("div", "", overlay);
   element("div", "hud-big", title, "2 分間、生き残れ");
   const rules = [
-    "回って狙い、ボタンで自分が爆発して、向いているほうへ転がる。敵は爆風でも体当たりでも倒せる",
-    "転がっている間は無敵。敵を倒すたび遅くなり、止まって触られると火が消える",
-    "爆発は 3 回までためられ、時間で 1 回ずつ戻る。使い切ると動けない",
+    "いつも前へ歩く。回って狙い、ボタンで自分が爆発して、向いているほうへ転がる。敵は爆風でも体当たりでも倒せる",
+    "転がっている間は無敵。敵を倒すたび遅くなり、転がり終わって触られると火が消える",
+    "爆発は 3 回までためられ、時間で 1 回ずつ戻る。使い切ると逃げ切れない",
     "火が消えた仲間は、爆風で転がすと爆発して起きる。全員消えたら終わり",
   ];
   element("div", "hud-rules", title, rules.join("\n"));
@@ -86,7 +86,6 @@ export function createHud(
   const keyRow = element("div", "hud-key-row", keyTable);
   const keyCells = [
     { codes: [KEYS.left, KEYS.right], label: "A D 回る" },
-    ...(PLAYER.canWalk ? [{ codes: [KEYS.forward], label: "W 進む" }] : []),
     { codes: [KEYS.fire], label: "J 爆発" },
   ].map(({ codes, label }) => ({
     codes,

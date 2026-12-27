@@ -8,7 +8,6 @@ import { planWave, updateWaves } from "./waves";
 
 export const NO_INPUT: PlayerInput = {
   turn: 0,
-  isForward: false,
   isFirePressed: false,
 };
 

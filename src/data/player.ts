@@ -4,10 +4,8 @@ export const MAX_PLAYERS = 4;
 
 export const PLAYER = {
   radius: 6,
-  /** 前進のキーで歩けるか。なしで試している。false なら、爆発でしか動けない */
-  canWalk: false as boolean,
-  /** 歩く速さ。敵(enemy.ts)より遅くする */
-  walkSpeed: perSecond(42),
+  /** いつも前へ歩く速さ。敵(enemy.ts)の半分ほど。0 なら、爆発でしか動けない */
+  walkSpeed: perSecond(28),
   /** 押している間に回る速さ(ラジアン)。押し始めは遅くして、軽く押せば細かく狙えるようにする */
   turnSpeed: perSecond((120 * Math.PI) / 180),
   turnStartRatio: 0.35,

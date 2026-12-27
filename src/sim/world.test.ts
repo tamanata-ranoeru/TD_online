@@ -3,25 +3,22 @@ import { botInput } from "./bot";
 import { defaultConfig } from "./config";
 import { worldHash } from "./hash";
 import type { Enemy, PlayerInput, World } from "./types";
-import { NO_INPUT, createWorld, step } from "./world";
+import { createWorld, step } from "./world";
 
-const FIRE: PlayerInput = { turn: 0, isForward: false, isFirePressed: true };
-const FORWARD: PlayerInput = { turn: 0, isForward: true, isFirePressed: false };
+const FIRE: PlayerInput = { turn: 0, isFirePressed: true };
 const TURN_LEFT: PlayerInput = {
   turn: -1,
-  isForward: false,
   isFirePressed: false,
 };
 const TURN_RIGHT: PlayerInput = { ...TURN_LEFT, turn: 1 };
 
-/** 群れが出ず、敵が歩かず、柱のない世界。数値はテストの中で決める */
+/** 群れが出ず、敵も人も歩かず、柱のない世界。数値はテストの中で決める */
 function stillWorld(playerCount: number): World {
   const config = defaultConfig();
   config.arena = { width: 400, height: 400, wall: 0, pillars: [] };
   Object.assign(config.player, {
     radius: 5,
-    canWalk: true,
-    walkSpeed: 1,
+    walkSpeed: 0,
     turnSpeed: 0.1,
     turnStartRatio: 0.5,
     turnRampTicks: 2,
@@ -105,23 +102,14 @@ function put(world: World, id: number, x: number, y: number, angle = 0): void {
 }
 
 describe("回る、進む", () => {
-  it("前を押している間だけ、向いているほうへ進む", () => {
+  it("何も押さなくても、向いているほうへ進み続ける", () => {
     const world = stillWorld(1);
     const me = player(world, 0);
     put(world, 0, 200, 200, Math.PI / 2);
-    step(world, [FORWARD]);
+    world.config.player.walkSpeed = 1;
+    run(world, 3);
     expect(me.x).toBeCloseTo(200);
-    expect(me.y).toBeCloseTo(201);
-    step(world, [NO_INPUT]);
-    expect(me.y).toBeCloseTo(201);
-  });
-
-  it("歩けない設定なら、前を押しても動かない", () => {
-    const world = stillWorld(1);
-    world.config.player.canWalk = false;
-    const { x } = player(world, 0);
-    run(world, 5, [FORWARD]);
-    expect(player(world, 0).x).toBe(x);
+    expect(me.y).toBeCloseTo(203);
   });
 
   it("押している間だけ回り、離すとすぐ止まる", () => {
@@ -270,12 +258,13 @@ describe("爆発の溜まり方", () => {
 describe("火が消える、つき直す", () => {
   it("歩いているときに敵に触れると、火が消えて動けない", () => {
     const world = stillWorld(2);
+    world.config.player.walkSpeed = 1;
     const me = player(world, 0);
     addEnemy(world, me.x + 8, me.y);
     step(world, []);
     expect(me.mode).toBe("down");
     const { x } = me;
-    run(world, 5, [{ ...FORWARD, isFirePressed: true }]);
+    run(world, 5, [FIRE]);
     expect(me.x).toBe(x);
   });
 

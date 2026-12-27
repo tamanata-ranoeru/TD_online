@@ -67,8 +67,6 @@ export type NextWave = Point & { tick: number };
 export type PlayerInput = {
   /** 回る向き。左は -1、右は 1、回らなければ 0 */
   turn: number;
-  /** 向いているほうへ歩く */
-  isForward: boolean;
   /** この tick に爆発のボタンを押したか */
   isFirePressed: boolean;
 };

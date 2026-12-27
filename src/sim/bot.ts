@@ -4,7 +4,7 @@ import { angleBetween, angleTo, distance, nearest } from "./geometry";
 import type { Player, PlayerInput, Point, World } from "./types";
 import { NO_INPUT } from "./world";
 
-/** 人数合わせの自動操作。上手くはなく、人と同じ 4 つのキーだけで動く */
+/** 人数合わせの自動操作。上手くはなく、人と同じ 3 つのキーだけで動く */
 const BOT = {
   /** これだけの tick ごとにしか判断しない。人の反応の遅さの代わり */
   thinkTicks: 9,
@@ -12,7 +12,7 @@ const BOT = {
   wantedKills: 4,
   /** これより近い敵がいたら、数が足りなくても爆発する */
   panicDistance: 20,
-  /** これより近い敵からは、歩いて離れる */
+  /** これより近い敵がいたら、離れるほうを向く */
   dangerDistance: 60,
   /** 転がった先として見る距離 */
   rollDistance: 85,
@@ -20,7 +20,7 @@ const BOT = {
   tooMany: 9,
   /** 向きのずれがこれより小さければ、回らない */
   aimTolerance: 0.12,
-  /** 向きのずれがこれより小さければ、爆発や前進をする */
+  /** 向きのずれがこれより小さければ、爆発する */
   goTolerance: 0.5,
   /** 遠くまで回らないといけない向きを避ける強さ。敵の数に換算する */
   turnCost: 1.5,
@@ -94,9 +94,7 @@ export function botInput(world: World, player: Player): PlayerInput {
   const isPanicking =
     enemy !== null && distance(player, enemy) < BOT.panicDistance;
   const isWorthIt =
-    countEnemies(world, player, radius) >= BOT.wantedKills ||
-    (friend !== null &&
-      (distance(player, friend) < radius || !world.config.player.canWalk));
+    countEnemies(world, player, radius) >= BOT.wantedKills || friend !== null;
 
   const wantsRoll = canExplode(player) && (isWorthIt || isPanicking);
   const goal = wantsRoll
@@ -107,7 +105,6 @@ export function botInput(world: World, player: Player): PlayerInput {
   const isAimed = Math.abs(off) < BOT.goTolerance;
   return {
     turn: Math.abs(off) < BOT.aimTolerance ? 0 : Math.sign(off),
-    isForward: !wantsRoll && isAimed,
     // 追い詰められたら、狙いきれなくても爆発する
     isFirePressed: wantsRoll && canThink && (isAimed || isPanicking),
   };

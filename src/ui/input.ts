@@ -3,7 +3,6 @@ import type { PlayerInput } from "../sim";
 export const KEYS = {
   left: "KeyA",
   right: "KeyD",
-  forward: "KeyW",
   fire: "KeyJ",
 } as const;
 
@@ -61,7 +60,6 @@ export function createInput(
   return {
     sample: () => ({
       turn: turnDirection(),
-      isForward: down.has(KEYS.forward),
       isFirePressed: pressed.delete(KEYS.fire),
     }),
     isDown: (code) => down.has(code),
