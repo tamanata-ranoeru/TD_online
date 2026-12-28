@@ -1,6 +1,6 @@
 import { spendCharge } from "./recharge";
 import { directionTo, distance } from "./geometry";
-import { pushPlayer, setVelocity, stopRolling } from "./roll";
+import { faceFlight, pushPlayer, setVelocity, stopRolling } from "./roll";
 import type { Player, World } from "./types";
 
 /** 爆風の中の敵を倒し、倒した数を返す */
@@ -51,6 +51,7 @@ function pushFriends(world: World, source: Player, radius: number): void {
     pushPlayer(world, friend, source.id);
     friend.vx = out.x * startSpeed;
     friend.vy = out.y * startSpeed;
+    faceFlight(friend);
     friend.hitstop = world.config.hitstop.blastTicks;
   }
 }
@@ -112,9 +113,11 @@ function countRevive(world: World, player: Player): void {
   });
 }
 
-/** 飛ばされ終わった仲間が誘爆する。爆発の回数は使わない */
+/** 飛ばされ終わった仲間が誘爆し、飛んできた方向へそのまま転がる。爆発の回数は使わない */
 function explodeInChain(world: World, player: Player): void {
   countRevive(world, player);
+  // 止まる直前に味方とぶつかって、方向が変わっていることがある
+  faceFlight(player);
   player.gap = world.config.explosion.gapTicks;
   explode(world, player, world.config.explosion.chainRadius);
 }

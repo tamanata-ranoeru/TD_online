@@ -1,7 +1,7 @@
 import { advanceWindup, endFlight, startWindup } from "./explosion";
 import { lerp } from "./geometry";
 import { canExplode, updateRecharge, waitTicks } from "./recharge";
-import { advanceRoll } from "./roll";
+import { advanceRoll, faceFlight } from "./roll";
 import type { Player, PlayerInput, World } from "./types";
 import { clampToArena, pushOutOfPillars } from "./walls";
 
@@ -77,8 +77,8 @@ export function updatePlayer(
   input: PlayerInput,
 ): void {
   updateTimers(world, player);
-  // 火が消えている間も向きは選べる。起き上がった瞬間に、狙ったほうへ転がれるように
-  updateAngle(world, player, input.turn);
+  // 仲間に飛ばされている間、体は飛ぶ方向を向く。回るキーは、道筋を曲げる
+  if (player.mode !== "lit") updateAngle(world, player, input.turn);
   const isReleased = updateHold(player, input.isFireHeld);
   // 固まっている間も、向きは選べ、回数は溜まる
   if (player.hitstop > 0) {
@@ -92,6 +92,7 @@ export function updatePlayer(
       // 飛ばされる前に離していた分は、そのまま爆発する
       if (player.windup > 0) advanceWindup(world, player);
       if (!advanceRoll(world, player, input)) endFlight(world, player);
+      else faceFlight(player);
       return;
     case "walking":
     case "rolling":
