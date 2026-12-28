@@ -123,7 +123,7 @@ export function createScene(app: Application): Scene {
     const { x, y } = event;
     switch (event.kind) {
       case "exploded":
-        addExplosion(event, event.kills, world.config.explosion.radius);
+        addExplosion(event, event.kills, event.radius);
         return;
       case "ready": {
         // 体の動きに付いていくよう、位置は毎回読む

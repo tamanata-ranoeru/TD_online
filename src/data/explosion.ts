@@ -1,7 +1,10 @@
 import { perSecond, seconds } from "./game-config";
 
 export const EXPLOSION = {
+  /** 自分で押した爆発の、爆風の半径 */
   radius: 40,
+  /** 誘爆の、爆風の半径。仲間を爆弾にするほうが派手になるよう、大きくする */
+  chainRadius: 60,
   /** ボタンを押してから爆発するまでの、前兆の長さ。0 なら、押した瞬間に爆発する */
   windupTicks: seconds(0.15),
   /** ためておける回数 */

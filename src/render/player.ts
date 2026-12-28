@@ -185,7 +185,12 @@ export function drawPlayer(
   }
   const color = colorOf(player.id);
   const { x, y } = at;
-  if (windup !== null) drawWindup(g, player, at, windup, explosion.radius);
+  if (windup !== null) {
+    // 飛ばされる前に押していた分が残っていれば、誘爆ではなく自分の爆発になる
+    const isChain = player.mode === "lit" && player.windup === 0;
+    const reach = isChain ? explosion.chainRadius : explosion.radius;
+    drawWindup(g, player, at, windup, reach);
+  }
   // 前兆の間は、膨らみながら白くなる
   const r = player.radius * (1 + WINDUP_SWELL * (windup ?? 0));
   const speed = Math.hypot(player.vx, player.vy);

@@ -79,7 +79,7 @@ export type PlayerInput = {
 
 export type GameEvent = Point &
   (
-    | { kind: "exploded"; playerId: number; kills: number }
+    | { kind: "exploded"; playerId: number; kills: number; radius: number }
     /** 爆発 1 回分が溜まった */
     | { kind: "ready"; playerId: number }
     /** 残りがないのに押した */

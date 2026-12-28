@@ -4,8 +4,7 @@ import { pushPlayer, setVelocity, stopRolling } from "./roll";
 import type { Player, World } from "./types";
 
 /** 爆風の中の敵を倒し、倒した数を返す */
-function killEnemies(world: World, source: Player): number {
-  const { radius } = world.config.explosion;
+function killEnemies(world: World, source: Player, radius: number): number {
   const caught = new Set(
     world.enemies.filter(
       (enemy) => distance(source, enemy) <= radius + enemy.radius,
@@ -36,8 +35,7 @@ function ignite(world: World, friend: Player, source: Player): void {
 }
 
 /** 爆風の中の味方を、中心から遠ざかる方向へ飛ばし、火をつける */
-function pushFriends(world: World, source: Player): void {
-  const { radius } = world.config.explosion;
+function pushFriends(world: World, source: Player, radius: number): void {
   const { startSpeed } = world.config.roll;
   // ぴったり重なっていたら、爆発した人と反対へ
   const behind = { x: -Math.cos(source.angle), y: -Math.sin(source.angle) };
@@ -56,11 +54,18 @@ function pushFriends(world: World, source: Player): void {
 }
 
 /** その場で爆発し、向いているほうへ転がり出す */
-function explode(world: World, player: Player): void {
-  const kills = killEnemies(world, player);
+function explode(world: World, player: Player, radius: number): void {
+  const kills = killEnemies(world, player, radius);
   const { x, y, stats } = player;
-  world.events.push({ kind: "exploded", x, y, playerId: player.id, kills });
-  pushFriends(world, player);
+  world.events.push({
+    kind: "exploded",
+    x,
+    y,
+    playerId: player.id,
+    kills,
+    radius,
+  });
+  pushFriends(world, player, radius);
 
   stats.enemiesDowned += kills;
   player.helperId = null;
@@ -74,7 +79,7 @@ function explodeByButton(world: World, player: Player): void {
   player.chain = world.nextId++;
   // 自分で選んで飛んだので、仲間のせいではなくなる。誘爆では、せいにしたまま
   player.blame = null;
-  explode(world, player);
+  explode(world, player, world.config.explosion.radius);
 }
 
 /** 爆発の前兆を始める。回数はここで使い、前兆が終わると必ず爆発する */
@@ -109,7 +114,7 @@ function countRevive(world: World, player: Player): void {
 function explodeInChain(world: World, player: Player): void {
   countRevive(world, player);
   player.gap = world.config.explosion.gapTicks;
-  explode(world, player);
+  explode(world, player, world.config.explosion.chainRadius);
 }
 
 /** 転がりが終わった。火がついていれば誘爆し、いなければ歩き出す */

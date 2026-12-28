@@ -29,6 +29,7 @@ function stillWorld(playerCount: number): World {
   config.assist = { bufferTicks: 4 };
   config.explosion = {
     radius: 30,
+    chainRadius: 30,
     windupTicks: 0,
     maxCharges: 3,
     rechargeTicks: 50,
@@ -289,6 +290,24 @@ describe("誘爆", () => {
     // 誘爆した後は、自分の向いているほうへ転がる
     expect(friend.vy).toBeGreaterThan(0);
     expect(explosionsOf(run(world, 100), 1)).toHaveLength(0);
+  });
+
+  it("誘爆の爆風は、自分の爆発より遠くまで届く", () => {
+    const world = stillWorld(2);
+    world.config.explosion.chainRadius = 60;
+    put(world, 0, 100, 200, Math.PI);
+    put(world, 1, 120, 200, 0);
+    // 自分の爆発では届かない距離
+    addEnemy(world, 100, 250);
+    step(world, [FIRE]);
+    expect(world.enemies).toHaveLength(1);
+    const friend = player(world, 1);
+    while (friend.mode === "lit") {
+      const [enemy] = world.enemies;
+      if (enemy !== undefined) Object.assign(enemy, { x: friend.x, y: 250 });
+      step(world, []);
+    }
+    expect(world.enemies).toHaveLength(0);
   });
 
   it("誘爆に巻き込まれた仲間も誘爆し、連鎖する", () => {
