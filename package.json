@@ -9,7 +9,6 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "bench": "vitest bench --run",
     "lint": "tsc --noEmit && eslint . && prettier --check .",
     "format": "prettier --write ."
   },
