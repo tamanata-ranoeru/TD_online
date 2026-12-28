@@ -6,6 +6,10 @@ export const PLAYER = {
   radius: 6,
   /** いつも前へ歩く速さ。敵(enemy.ts)の半分ほど。0 なら、爆発でしか動けない */
   walkSpeed: perSecond(28),
+  /** 止まった所から、いつもの速さで歩くまでの時間 */
+  walkStartTicks: seconds(0.2),
+  /** 構えている間、1 tick ごとに残る歩きの速さの割合(ブレーキ)。0 なら、すぐ止まる */
+  brakeKeep: Math.exp(perSecond(-5)),
   /** 押している間に回る速さ(ラジアン)。押し始めは遅くして、軽く押せば細かく狙えるようにする */
   turnSpeed: perSecond((120 * Math.PI) / 180),
   turnStartRatio: 0.35,
@@ -23,7 +27,7 @@ export const PLAYER = {
 
 /** 入力の細かいずれを、遊ぶ人に有利に吸収する */
 export const ASSIST = {
-  /** 爆発の準備ができる、これだけ前に押した分は、覚えておいて出す */
+  /** 爆発の準備ができる、これだけ前に離した分は、覚えておいて出す */
   bufferTicks: seconds(0.15),
 };
 

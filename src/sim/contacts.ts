@@ -28,6 +28,9 @@ function downPlayer(world: World, player: Player): void {
   player.mode = "down";
   player.hitstop = world.config.hitstop.downTicks;
   player.buffer = 0;
+  player.isHolding = false;
+  player.walkVx = 0;
+  player.walkVy = 0;
   player.stats.downs += 1;
   const pusher = byId === null ? undefined : world.players[byId];
   if (pusher !== undefined) pusher.stats.friendsDowned += 1;
@@ -48,7 +51,7 @@ export function touchEnemies(world: World): void {
     } else if (
       player.mode === "walking" &&
       player.grace === 0 &&
-      // 押したのに爆発する前に倒れる、を作らない
+      // 離したのに爆発する前に倒れる、を作らない
       player.windup === 0
     ) {
       const isCaught = world.enemies.some(

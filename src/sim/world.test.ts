@@ -3,14 +3,27 @@ import { botInput } from "./bot";
 import { defaultConfig } from "./config";
 import { worldHash } from "./hash";
 import type { Enemy, PlayerInput, World } from "./types";
-import { createWorld, step } from "./world";
+import { createWorld, step as stepWorld } from "./world";
 
-const FIRE: PlayerInput = { turn: 0, isFirePressed: true };
+type TestInput = PlayerInput & { isReleased?: boolean };
+
+/** 前の tick まで押していたボタンを離す。爆発する */
+const FIRE: TestInput = { turn: 0, isFireHeld: false, isReleased: true };
+const HOLD: PlayerInput = { turn: 0, isFireHeld: true };
 const TURN_LEFT: PlayerInput = {
   turn: -1,
-  isFirePressed: false,
+  isFireHeld: false,
 };
 const TURN_RIGHT: PlayerInput = { ...TURN_LEFT, turn: 1 };
+
+function step(world: World, inputs: readonly TestInput[]): void {
+  for (const [id, { isReleased = false }] of inputs.entries()) {
+    if (isReleased) {
+      Object.assign(player(world, id), { isHolding: true, wasFireHeld: true });
+    }
+  }
+  stepWorld(world, inputs);
+}
 
 /** 群れが出ず、敵も人も歩かず、柱もタワーも届かない世界。数値はテストの中で決める */
 function stillWorld(playerCount: number): World {
@@ -19,6 +32,8 @@ function stillWorld(playerCount: number): World {
   Object.assign(config.player, {
     radius: 5,
     walkSpeed: 0,
+    walkStartTicks: 1,
+    brakeKeep: 0,
     turnSpeed: 0.1,
     turnStartRatio: 0.5,
     turnRampTicks: 2,
@@ -40,6 +55,7 @@ function stillWorld(playerCount: number): World {
     startSpeed: 4,
     stopSpeed: 1,
     keepPerTick: 0.95,
+    brakeKeep: 1,
     steerSpeed: 0.02,
     wallKeep: 1,
     enemyKeep: 0.5,
@@ -89,7 +105,7 @@ function addEnemy(world: World, x: number, y: number): Enemy {
 function run(
   world: World,
   ticks: number,
-  inputs: readonly PlayerInput[] = [],
+  inputs: readonly TestInput[] = [],
 ): World["events"] {
   const events: World["events"] = [];
   for (let i = 0; i < ticks; i++) {
@@ -228,6 +244,116 @@ describe("爆発と転がり", () => {
   });
 });
 
+describe("構える", () => {
+  it("押している間は止まって回れ、離すと 1 度だけ爆発する", () => {
+    const world = stillWorld(1);
+    const me = player(world, 0);
+    world.config.player.walkSpeed = 1;
+    put(world, 0, 200, 200);
+    const held = run(world, 10, [{ ...HOLD, turn: 1 }]);
+    expect(kindsOf(held)).not.toContain("exploded");
+    expect(me).toMatchObject({ x: 200, y: 200, charges: 3 });
+    expect(me.angle).toBeGreaterThan(0);
+    const released = run(world, 100);
+    expect(kindsOf(released).filter((kind) => kind === "exploded")).toEqual([
+      "exploded",
+    ]);
+  });
+
+  it("押すとブレーキが効き、向きを変えても、進んでいたほうへ滑って止まる", () => {
+    const world = stillWorld(1);
+    const me = player(world, 0);
+    Object.assign(world.config.player, { walkSpeed: 1, brakeKeep: 0.5 });
+    put(world, 0, 200, 200);
+    step(world, []);
+    step(world, [{ ...HOLD, turn: 1 }]);
+    expect(me.x).toBeCloseTo(201.5);
+    run(world, 30, [{ ...HOLD, turn: 1 }]);
+    expect(me.x).toBeCloseTo(202);
+    expect(me.y).toBeCloseTo(200);
+  });
+
+  it("残りがなくて歩き出すときは、少しずつ速くなる", () => {
+    const world = stillWorld(1);
+    const me = player(world, 0);
+    Object.assign(world.config.player, { walkSpeed: 1, walkStartTicks: 4 });
+    Object.assign(me, { x: 200, charges: 0, recharge: 40 });
+    step(world, [HOLD]);
+    step(world, []);
+    expect(me.x).toBeCloseTo(200.25);
+    run(world, 3);
+    expect(me.x).toBeCloseTo(202.5);
+  });
+
+  it("転がっている間に押すと早く止まるが、仲間に飛ばされている間は効かない", () => {
+    const distanceOf = (isLit: boolean, inputs: PlayerInput[]): number => {
+      const world = stillWorld(1);
+      world.config.roll.brakeKeep = 0.8;
+      const me = player(world, 0);
+      put(world, 0, 100, 200);
+      Object.assign(me, { mode: isLit ? "lit" : "rolling", vx: 4 });
+      const { mode } = me;
+      while (me.mode === mode) step(world, inputs);
+      return me.x - 100;
+    };
+    expect(distanceOf(false, [HOLD])).toBeLessThan(distanceOf(false, []) / 2);
+    expect(distanceOf(true, [HOLD])).toBeCloseTo(distanceOf(true, []));
+  });
+
+  it("止まっていても、敵に触れると火が消え、離しても爆発しない", () => {
+    const world = stillWorld(2);
+    const me = player(world, 0);
+    step(world, [HOLD]);
+    addEnemy(world, me.x + 8, me.y);
+    step(world, [HOLD]);
+    expect(me.mode).toBe("down");
+    expect(kindsOf(run(world, 5))).not.toContain("exploded");
+  });
+
+  it("仲間に飛ばされたら構えが解け、離しても誘爆しか起きない", () => {
+    const world = stillWorld(2);
+    put(world, 0, 100, 200, Math.PI);
+    put(world, 1, 120, 200, 0);
+    step(world, [HOLD, HOLD]);
+    step(world, [FIRE, HOLD]);
+    const friend = player(world, 1);
+    expect(friend.mode).toBe("lit");
+    const events = [
+      ...run(world, 100, [{ ...HOLD, isFireHeld: false }, HOLD]),
+      ...run(world, 20),
+    ];
+    expect(
+      events.filter(
+        (event) => event.kind === "exploded" && event.playerId === 1,
+      ),
+    ).toHaveLength(1);
+    expect(friend.charges).toBe(3);
+  });
+
+  it("転がっている間に押すと、止まった所で構える", () => {
+    const world = stillWorld(1);
+    const me = player(world, 0);
+    world.config.player.walkSpeed = 1;
+    put(world, 0, 100, 200);
+    step(world, [FIRE]);
+    while (me.mode === "rolling") step(world, [HOLD]);
+    const { x } = me;
+    run(world, 10, [HOLD]);
+    expect(me.x).toBe(x);
+  });
+
+  it("残りがなくても止まれる", () => {
+    const world = stillWorld(1);
+    const me = player(world, 0);
+    world.config.player.walkSpeed = 1;
+    Object.assign(me, { charges: 0, recharge: 40 });
+    const { x } = me;
+    run(world, 10, [HOLD]);
+    expect(me.x).toBe(x);
+    expect(kindsOf(run(world, 1))).toEqual(["fizzled"]);
+  });
+});
+
 describe("爆発の前兆", () => {
   function windupWorld(playerCount: number): World {
     const world = stillWorld(playerCount);
@@ -236,7 +362,7 @@ describe("爆発の前兆", () => {
     return world;
   }
 
-  it("押すと回数を使って前兆が始まり、終わると 1 度だけ爆発する", () => {
+  it("離すと回数を使って前兆が始まり、終わると 1 度だけ爆発する", () => {
     const world = windupWorld(1);
     expect(kindsOf(run(world, 1, [FIRE]))).not.toContain("exploded");
     expect(player(world, 0).charges).toBe(2);
@@ -266,7 +392,7 @@ describe("爆発の前兆", () => {
   it("前兆の間に仲間に飛ばされると、飛ばされた先で爆発する", () => {
     const world = windupWorld(2);
     put(world, 1, 180, 200, Math.PI);
-    step(world, [{ ...FIRE, isFirePressed: false }, FIRE]);
+    step(world, [{ ...FIRE, isReleased: false }, FIRE]);
     run(world, 1);
     step(world, [FIRE]);
     const events = run(world, 3);
@@ -444,7 +570,7 @@ describe("爆発の溜まり方", () => {
     expect(player(world, 1).charges).toBe(2);
   });
 
-  it("溜まる少し前に押した分は、溜まった瞬間に出る", () => {
+  it("溜まる少し前に離した分は、溜まった瞬間に出る", () => {
     const world = stillWorld(1);
     Object.assign(player(world, 0), { charges: 0, recharge: 4 });
     step(world, [FIRE]);

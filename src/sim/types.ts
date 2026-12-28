@@ -20,7 +20,7 @@ export type PlayerStats = {
 };
 
 /**
- * - walking: 歩いている。敵に触れると火が消える
+ * - walking: 歩いているか、ボタンを押して止まっている。敵に触れると火が消える
  * - rolling: 転がっている。倒れない
  * - down: 火が消えて動けない
  * - lit: 仲間の爆風で火がついて、飛ばされている。倒れない。止まった瞬間に誘爆する
@@ -32,6 +32,9 @@ export type Player = Body & {
   /** 転がる速さ。歩いている間は 0 */
   vx: number;
   vy: number;
+  /** 歩く速さ。ブレーキで滑る間は、向きと違うほうへ進む。転がっている間は使わない */
+  walkVx: number;
+  walkVy: number;
   mode: PlayerMode;
   /** 向き。次に爆発したときに転がる方向 */
   angle: number;
@@ -39,7 +42,11 @@ export type Player = Body & {
   prevAngle: number;
   /** 同じ向きに回り続けている時間。右回りは正、左回りは負 */
   turning: number;
-  /** 爆発のボタンを覚えておく残り時間 */
+  /** 1 tick 前に、爆発のボタンを押していたか */
+  wasFireHeld: boolean;
+  /** ボタンを押して、その場で構えている。離すと爆発する。飛ばされたり倒れたりすると解ける */
+  isHolding: boolean;
+  /** 離したボタンを覚えておく残り時間 */
   buffer: number;
   /** 爆発の前兆の残り時間。前兆の間でなければ 0 */
   windup: number;
@@ -80,8 +87,8 @@ export type NextWave = Point & { tick: number };
 export type PlayerInput = {
   /** 回る向き。左は -1、右は 1、回らなければ 0 */
   turn: number;
-  /** この tick に爆発のボタンを押したか */
-  isFirePressed: boolean;
+  /** 爆発のボタンを押しているか。押している間は止まり、離すと爆発する */
+  isFireHeld: boolean;
 };
 
 export type GameEvent = Point &
@@ -89,7 +96,7 @@ export type GameEvent = Point &
     | { kind: "exploded"; playerId: number; kills: number; radius: number }
     /** 爆発 1 回分が溜まった */
     | { kind: "ready"; playerId: number }
-    /** 残りがないのに押した */
+    /** 残りがないのに離した */
     | { kind: "fizzled"; playerId: number }
     /** 壁や柱で跳ね返った */
     | { kind: "bounced" }

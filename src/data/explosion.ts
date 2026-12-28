@@ -1,17 +1,17 @@
 import { perSecond, seconds } from "./game-config";
 
 export const EXPLOSION = {
-  /** 自分で押した爆発の、爆風の半径 */
+  /** 自分のボタンでの爆発の、爆風の半径 */
   radius: 40,
   /** 誘爆の、爆風の半径。仲間を爆弾にするほうが派手になるよう、大きくする */
   chainRadius: 60,
-  /** ボタンを押してから爆発するまでの、前兆の長さ。0 なら、押した瞬間に爆発する */
+  /** ボタンを離してから爆発するまでの、前兆の長さ。0 なら、離した瞬間に爆発する */
   windupTicks: seconds(0.15),
   /** ためておける回数 */
   maxCharges: 3,
   /** 1 回分が戻るまでの時間 */
   rechargeTicks: seconds(1.5),
-  /** 続けて爆発するときの、最低の間隔。押した瞬間から数えるので、前兆より長くする */
+  /** 続けて爆発するときの、最低の間隔。離した瞬間から数えるので、前兆より長くする */
   gapTicks: seconds(0.25),
 };
 
@@ -22,6 +22,8 @@ export const ROLL = {
   stopSpeed: perSecond(50),
   /** 1 tick ごとに残る速さの割合。何にも当たらなければ 0.65 秒ほど、110 ドットほどで止まる */
   keepPerTick: Math.exp(perSecond(-3.2)),
+  /** 構えている間、keepPerTick に加えて掛けるブレーキ。1 なら効かない。押し続けると、半分ほどの距離で止まる */
+  brakeKeep: Math.exp(perSecond(-3)),
   /** 回るキーを押している間に、転がる道筋が曲がる速さ(ラジアン) */
   steerSpeed: perSecond((110 * Math.PI) / 180),
   /** 壁や柱で跳ね返ったときに残る速さの割合 */

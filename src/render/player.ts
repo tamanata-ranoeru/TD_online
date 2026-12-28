@@ -97,6 +97,24 @@ function drawStock(
   }
 }
 
+/** 構えている。滑っている間は足元の輪が広く、止まるにつれて体へ締まる。輪と、離したら爆風が届く範囲を見せる */
+function drawHold(
+  g: Graphics,
+  player: Player,
+  at: Point,
+  radius: number,
+): void {
+  const color = colorOf(player.id);
+  const slide = Math.min(1, Math.hypot(player.walkVx, player.walkVy) * 2);
+  g.circle(at.x, at.y, player.radius + 3 + 6 * slide).stroke({
+    color,
+    width: 2,
+    alpha: 1 - 0.6 * slide,
+  });
+  if (!canExplode(player)) return;
+  g.circle(at.x, at.y, radius).stroke({ color, width: 1, alpha: 0.5 });
+}
+
 /** 前兆。爆風が届く範囲を見せ、火が体へ集まっていく。progress は 0〜1 */
 function drawWindup(
   g: Graphics,
@@ -186,10 +204,18 @@ export function drawPlayer(
   const color = colorOf(player.id);
   const { x, y } = at;
   if (windup !== null) {
-    // 飛ばされる前に押していた分が残っていれば、誘爆ではなく自分の爆発になる
+    // 飛ばされる前に離していた分が残っていれば、誘爆ではなく自分の爆発になる
     const isChain = player.mode === "lit" && player.windup === 0;
     const reach = isChain ? explosion.chainRadius : explosion.radius;
     drawWindup(g, player, at, windup, reach);
+  }
+  if (
+    player.isHolding &&
+    player.mode === "walking" &&
+    windup === null &&
+    hitstop === null
+  ) {
+    drawHold(g, player, at, explosion.radius);
   }
   // 前兆の間は、膨らみながら白くなる
   const r = player.radius * (1 + WINDUP_SWELL * (windup ?? 0));

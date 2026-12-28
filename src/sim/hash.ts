@@ -20,6 +20,7 @@ export function worldHash(world: World): number {
       charges,
       windup,
       player.hitstop,
+      Number(player.isHolding),
       player.chain ?? -1,
       mode,
     ].forEach(mix);

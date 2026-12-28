@@ -10,6 +10,7 @@ import {
 } from "../sim";
 import { createCamera } from "./camera";
 import {
+  DUST,
   ENEMY,
   FLAME,
   FLAME_CORE,
@@ -35,6 +36,8 @@ const SHAKE = {
 const KILLS_TO_SHOW = 4;
 /** 転がった跡を残す間隔(秒) */
 const TRAIL_GAP = 0.025;
+/** ブレーキの土ぼこりを出す、いちばん遅い速さ(1 tick あたり) */
+const DUST_MIN_SPEED = 0.12;
 
 export type Scene = {
   reset(): void;
@@ -179,11 +182,36 @@ export function createScene(app: Application): Scene {
     }
   };
 
+  /** ブレーキで滑っている間、足元から進む向きへ土ぼこりを出す */
+  const addDust = (player: Player): void => {
+    const { x, y, mode, radius, isHolding } = player;
+    if (!isHolding || (mode !== "walking" && mode !== "rolling")) return;
+    const isRolling = mode === "rolling";
+    const vx = isRolling ? player.vx : player.walkVx;
+    const vy = isRolling ? player.vy : player.walkVy;
+    const speed = Math.hypot(vx, vy);
+    if (speed < DUST_MIN_SPEED) return;
+    const spread = Math.atan2(vy, vx) + (Math.random() - 0.5) * 1.6;
+    const far = 5 + Math.min(1, speed) * 6;
+    effects.add(0.3, (target, t) => {
+      const out = radius + far * t;
+      target
+        .circle(
+          x + Math.cos(spread) * out,
+          y + Math.sin(spread) * out,
+          1.5 + 1.5 * t,
+        )
+        .fill({ color: DUST, alpha: 0.7 * (1 - t) });
+    });
+  };
+
   const addTrails = (world: World, elapsed: number): void => {
     trailWait -= elapsed;
     if (trailWait > 0) return;
     trailWait = TRAIL_GAP;
-    for (const { x, y, id, mode, radius, hitstop } of world.players) {
+    for (const player of world.players) {
+      const { x, y, id, mode, radius, hitstop } = player;
+      addDust(player);
       if (hitstop > 0 || (mode !== "rolling" && mode !== "lit")) continue;
       effects.add(0.22, (target, t) => {
         target

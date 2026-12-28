@@ -114,6 +114,7 @@ export function botInput(world: World, player: Player): PlayerInput {
   return {
     turn: Math.abs(off) < BOT.aimTolerance ? 0 : Math.sign(off),
     // 追い詰められたら、狙いきれなくても爆発する
-    isFirePressed: wantsRoll && canThink && (isAimed || isPanicking),
+    // 考える tick は続かないので、次の tick に必ず離し、そこで爆発する
+    isFireHeld: wantsRoll && canThink && (isAimed || isPanicking),
   };
 }

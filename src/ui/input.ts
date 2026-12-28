@@ -23,6 +23,7 @@ export function createInput(
 ): Input {
   /** 押している間のキー。後から押したものほど、後ろに並ぶ */
   const down = new Set<string>();
+  /** 前の sample の後に押されたキー。すぐ離されても、1 回は押したことにする */
   const pressed = new Set<string>();
 
   target.addEventListener("keydown", (event) => {
@@ -58,10 +59,13 @@ export function createInput(
   };
 
   return {
-    sample: () => ({
-      turn: turnDirection(),
-      isFirePressed: pressed.delete(KEYS.fire),
-    }),
+    sample() {
+      const isTapped = pressed.delete(KEYS.fire);
+      return {
+        turn: turnDirection(),
+        isFireHeld: isTapped || down.has(KEYS.fire),
+      };
+    },
     isDown: (code) => down.has(code),
     clearPresses() {
       pressed.clear();

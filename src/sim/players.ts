@@ -27,9 +27,18 @@ function updateTimers(world: World, player: Player): void {
   }
 }
 
-function updateFire(world: World, player: Player, input: PlayerInput): void {
+/** ボタンを押したら構え、構えたまま離したら true。押している途中で構えが解けたら、押し直すまで構えない */
+function updateHold(player: Player, isFireHeld: boolean): boolean {
+  if (isFireHeld && !player.wasFireHeld) player.isHolding = true;
+  player.wasFireHeld = isFireHeld;
+  const isReleased = player.isHolding && !isFireHeld;
+  if (isReleased) player.isHolding = false;
+  return isReleased;
+}
+
+function updateFire(world: World, player: Player, isReleased: boolean): void {
   const { bufferTicks } = world.config.assist;
-  if (input.isFirePressed) {
+  if (isReleased) {
     player.buffer = bufferTicks;
     if (waitTicks(player) > bufferTicks) {
       const { x, y } = player;
@@ -44,11 +53,20 @@ function updateFire(world: World, player: Player, input: PlayerInput): void {
   player.buffer = Math.max(0, player.buffer - 1);
 }
 
-/** 転がっていない間は、いつも向いているほうへ進む */
+/** 転がっていない間は、いつも向いているほうへ進む。構えている間は、それまで進んでいたほうへ滑りながら止まる */
 function walk(world: World, player: Player): void {
-  const { walkSpeed } = world.config.player;
-  player.x += Math.cos(player.angle) * walkSpeed;
-  player.y += Math.sin(player.angle) * walkSpeed;
+  const { walkSpeed, walkStartTicks, brakeKeep } = world.config.player;
+  if (player.isHolding) {
+    player.walkVx *= brakeKeep;
+    player.walkVy *= brakeKeep;
+  } else {
+    const now = Math.hypot(player.walkVx, player.walkVy);
+    const speed = Math.min(walkSpeed, now + walkSpeed / walkStartTicks);
+    player.walkVx = Math.cos(player.angle) * speed;
+    player.walkVy = Math.sin(player.angle) * speed;
+  }
+  player.x += player.walkVx;
+  player.y += player.walkVy;
   clampToArena(world, player);
   pushOutOfPillars(world, player);
 }
@@ -61,6 +79,7 @@ export function updatePlayer(
   updateTimers(world, player);
   // 火が消えている間も向きは選べる。起き上がった瞬間に、狙ったほうへ転がれるように
   updateAngle(world, player, input.turn);
+  const isReleased = updateHold(player, input.isFireHeld);
   // 固まっている間も、向きは選べ、回数は溜まる
   if (player.hitstop > 0) {
     player.hitstop -= 1;
@@ -70,13 +89,13 @@ export function updatePlayer(
     case "down":
       return;
     case "lit":
-      // 飛ばされる前に押していた分は、そのまま爆発する
+      // 飛ばされる前に離していた分は、そのまま爆発する
       if (player.windup > 0) advanceWindup(world, player);
       if (!advanceRoll(world, player, input)) endFlight(world, player);
       return;
     case "walking":
     case "rolling":
-      updateFire(world, player, input);
+      updateFire(world, player, isReleased);
   }
   if (player.mode === "walking") walk(world, player);
   else if (!advanceRoll(world, player, input)) endFlight(world, player);

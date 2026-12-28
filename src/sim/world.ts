@@ -8,7 +8,7 @@ import { planWave, updateWaves } from "./waves";
 
 export const NO_INPUT: PlayerInput = {
   turn: 0,
-  isFirePressed: false,
+  isFireHeld: false,
 };
 
 function createPlayer(id: number, count: number, config: SimConfig): Player {
@@ -26,11 +26,15 @@ function createPlayer(id: number, count: number, config: SimConfig): Player {
     prevY: y,
     vx: 0,
     vy: 0,
+    walkVx: 0,
+    walkVy: 0,
     radius: config.player.radius,
     mode: "walking",
     angle,
     prevAngle: angle,
     turning: 0,
+    wasFireHeld: false,
+    isHolding: false,
     buffer: 0,
     windup: 0,
     charges: config.explosion.maxCharges,

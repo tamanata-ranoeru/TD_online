@@ -46,6 +46,8 @@ function pushFriends(world: World, source: Player, radius: number): void {
     // 同じ連鎖で誘爆した人は、転がるだけ。連鎖が必ず終わるように。倒れた人は、いつでも起こせる
     const canIgnite = friend.mode === "down" || friend.chain !== source.chain;
     if (canIgnite) ignite(world, friend, source);
+    // 飛ばされた後にボタンを離しても、爆発しない
+    friend.isHolding = false;
     pushPlayer(world, friend, source.id);
     friend.vx = out.x * startSpeed;
     friend.vy = out.y * startSpeed;
@@ -74,7 +76,7 @@ function explode(world: World, player: Player, radius: number): void {
   setVelocity(player, player.angle, world.config.roll.startSpeed);
 }
 
-/** 自分で押した爆発。新しい連鎖が始まる */
+/** 自分のボタンでの爆発。新しい連鎖が始まる */
 function explodeByButton(world: World, player: Player): void {
   player.chain = world.nextId++;
   // 自分で選んで飛んだので、仲間のせいではなくなる。誘爆では、せいにしたまま

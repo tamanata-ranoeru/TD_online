@@ -77,7 +77,8 @@ export function createHud(
   const title = element("div", "", overlay);
   element("div", "hud-big", title, "2 分間、タワーを守れ");
   const rules = [
-    "いつも前へ歩く。回って狙い、ボタンで自分が爆発して、向いているほうへ転がる。敵は爆風でも体当たりでも倒せる",
+    "いつも前へ歩き、ボタンを押している間はブレーキが効いて止まる。離すと自分が爆発して、向いているほうへ転がる",
+    "敵は爆風でも体当たりでも倒せる",
     "転がっている間は無敵。敵を倒すたび遅くなり、転がり終わって触られると火が消える",
     "爆発は 3 回までためられ、時間で 1 回ずつ戻る。使い切ると逃げ切れない",
     "火が消えた仲間は、爆風で転がすと爆発して起きる",
@@ -88,7 +89,7 @@ export function createHud(
   const keyRow = element("div", "hud-key-row", keyTable);
   const keyCells = [
     { codes: [KEYS.left, KEYS.right], label: "A D 回る" },
-    { codes: [KEYS.fire], label: "J 爆発" },
+    { codes: [KEYS.fire], label: "J 押すとブレーキ、離すと爆発" },
   ].map(({ codes, label }) => ({
     codes,
     el: element("span", "hud-key", keyRow, label),

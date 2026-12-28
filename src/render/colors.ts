@@ -4,6 +4,7 @@ export const colorOf = (id: number): number => PLAYER_COLORS[id] ?? 0xffffff;
 
 export const FLOOR = 0x1c2433;
 export const WALL = 0x46536e;
+export const DUST = 0xcbbf9f;
 export const TOWER = 0xe8dcc0;
 export const ENEMY = 0xb58ae6;
 /** 敵に倒された瞬間 */
