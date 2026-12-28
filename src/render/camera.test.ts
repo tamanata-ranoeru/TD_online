@@ -22,7 +22,13 @@ const toScreen = (
 describe("createCamera", () => {
   it("始まりは、向いているほうが画面の上になる", () => {
     for (const angle of [0, 1, 4]) {
-      const target = { x: 100, y: 80, angle, isRolling: false };
+      const target = {
+        x: 100,
+        y: 80,
+        angle,
+        isRolling: false,
+        blownAngle: null,
+      };
       const view = createCamera().update(target, FRAME);
       const ahead = toScreen(
         view,
@@ -36,7 +42,13 @@ describe("createCamera", () => {
 
   it("回ると、画面は遅れてゆっくり付いてくる", () => {
     const camera = createCamera();
-    const start = { x: 100, y: 80, angle: 0, isRolling: false };
+    const start = {
+      x: 100,
+      y: 80,
+      angle: 0,
+      isRolling: false,
+      blownAngle: null,
+    };
     const before = camera.update(start, FRAME).rotation;
     const turned = { ...start, angle: 1 };
     let view = camera.update(turned, FRAME);
@@ -48,9 +60,21 @@ describe("createCamera", () => {
 
   it("転がっている間は、向きは止まり、位置は遅れて付いていく", () => {
     const camera = createCamera();
-    const start = { x: 100, y: 80, angle: 0, isRolling: false };
+    const start = {
+      x: 100,
+      y: 80,
+      angle: 0,
+      isRolling: false,
+      blownAngle: null,
+    };
     const before = camera.update(start, FRAME);
-    const rolling = { x: 150, y: 80, angle: 2, isRolling: true };
+    const rolling = {
+      x: 150,
+      y: 80,
+      angle: 2,
+      isRolling: true,
+      blownAngle: null,
+    };
     const first = camera.update(rolling, FRAME);
     expect(first.rotation).toBeCloseTo(before.rotation);
     expect(first.x).toBeGreaterThan(100);
@@ -61,12 +85,42 @@ describe("createCamera", () => {
     expect(later.rotation).toBeCloseTo(before.rotation);
   });
 
+  it("仲間に飛ばされると、止まるまで、飛ばされた向きへ回る。跳ね返っても変えない", () => {
+    const camera = createCamera();
+    const start = {
+      x: 200,
+      y: 80,
+      angle: 0,
+      isRolling: false,
+      blownAngle: null,
+    };
+    const before = camera.update(start, FRAME).rotation;
+    const flying = { ...start, isRolling: true };
+    let view = camera.update({ ...flying, blownAngle: Math.PI / 2 }, FRAME);
+    expect(before - view.rotation).toBeGreaterThan(0);
+    expect(before - view.rotation).toBeLessThan(0.08);
+    for (let i = 0; i < 60; i++) view = camera.update(flying, FRAME);
+    expect(before - view.rotation).toBeGreaterThan(1.4);
+    expect(before - view.rotation).toBeLessThan(Math.PI / 2);
+    for (let i = 0; i < 240; i++) view = camera.update(start, FRAME);
+    expect(before - view.rotation).toBeCloseTo(0);
+  });
+
   it("止まると、今の位置と向きに追いつく", () => {
     const camera = createCamera();
-    camera.update({ x: 100, y: 80, angle: 0, isRolling: false }, FRAME);
-    const rolling = { x: 150, y: 90, angle: 2, isRolling: true };
+    camera.update(
+      { x: 100, y: 80, angle: 0, isRolling: false, blownAngle: null },
+      FRAME,
+    );
+    const rolling = {
+      x: 150,
+      y: 90,
+      angle: 2,
+      isRolling: true,
+      blownAngle: null,
+    };
     const during = camera.update(rolling, FRAME);
-    const stopped = { ...rolling, isRolling: false };
+    const stopped = { ...rolling, isRolling: false, blownAngle: null };
     let after = camera.update(stopped, FRAME);
     expect(Math.abs(after.rotation - during.rotation)).toBeLessThan(0.5);
     for (let i = 0; i < 300; i++) after = camera.update(stopped, FRAME);
@@ -76,8 +130,11 @@ describe("createCamera", () => {
 
   it("転がって遠くへ行っても、画面の外へは出ない", () => {
     const camera = createCamera();
-    camera.update({ x: 100, y: 80, angle: 0, isRolling: false }, FRAME);
-    const far = { x: 450, y: 80, angle: 0, isRolling: true };
+    camera.update(
+      { x: 100, y: 80, angle: 0, isRolling: false, blownAngle: null },
+      FRAME,
+    );
+    const far = { x: 450, y: 80, angle: 0, isRolling: true, blownAngle: null };
     const at = toScreen(camera.update(far, FRAME), far.x, far.y);
     expect(at.y).toBeCloseTo(36);
   });

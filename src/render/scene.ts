@@ -317,6 +317,11 @@ export function createScene(app: Application): Scene {
               ...placeOf(player, alpha),
               angle: angleOf(player, alpha),
               isRolling: player.mode === "rolling" || player.mode === "lit",
+              // 飛ばされた直後は固まっていて、飛ぶ向きの速さだけを持っている
+              blownAngle:
+                player.hitstop > 0 && player.mode !== "down"
+                  ? Math.atan2(player.vy, player.vx)
+                  : null,
             };
       const { x, y, rotation, anchor } = camera.update(target, elapsed);
 
