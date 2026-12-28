@@ -18,11 +18,11 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 | 対象 | 書き方 | 例 |
 |---|---|---|
-| 変数・関数・メソッド | camelCase | `dealWeapons`, `attackCount` |
-| クラス・型・interface・enum | PascalCase | `Player`, `WeaponKind` |
+| 変数・関数・メソッド | camelCase | `pushFriends`, `maxCharges` |
+| クラス・型・interface・enum | PascalCase | `Player`, `EnemyType` |
 | 定数(モジュール直下の変わらない値) | UPPER_SNAKE_CASE | `MAX_PLAYERS`, `TICK_RATE` |
-| ファイル | kebab-case | `enemy-spawner.ts` |
-| 真偽値 | `is` / `has` / `can` で始める | `isAlive`, `canAfford` |
+| ファイル | kebab-case | `game-config.ts` |
+| 真偽値 | `is` / `has` / `can` で始める | `isTouching`, `canExplode` |
 
 - 略語も単語として扱う: `PeerId`, `httpUrl`(`PeerID`, `HTTPURL` にしない)
 - interface に `I` を付けない(`IPlayer` にしない)
@@ -37,9 +37,9 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
   ```ts
   type GameEvent =
-    | { kind: "enemyHit"; attackerId: PlayerId; enemyId: EnemyId; damage: number; tick: number }
-    | { kind: "playerDown"; playerId: PlayerId; tick: number }
-    | { kind: "raceEnded"; escapedIds: PlayerId[]; enemyLevel: number; tick: number };
+    | { kind: "exploded"; playerId: number; kills: number }
+    | { kind: "enemyDown"; byId: number }
+    | { kind: "playerDown"; playerId: number; byId: number | null };
   ```
 
 - `enum` は使わず、文字列リテラルの共用体か `as const` のオブジェクトにする
@@ -68,7 +68,7 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 同じ入力から同じ結果を出す
 
-テストと試合の記録の再現のため(`docs/ARCHITECTURE.md`)。敵の動きを、共通のシードから各端末で同じに計算するためでもある。勝ち負けや得点は、計算をそろえるのではなく、ホストが決めて配る。
+テストと試合の記録の再現のため(`docs/ARCHITECTURE.md`)。
 
 - 時間は固定の刻み(tick)で進める。`Date.now()` や `requestAnimationFrame` の経過時間をシミュレーションに使わない
 - 乱数は `Math.random()` を使わず、シード付きの乱数を使う
@@ -76,16 +76,14 @@ TypeScript で一般的な書き方にそろえる。機械で確認できるこ
 
 ### 数値をコードに直接書かない
 
-- 調整しうる数値(速さ・時間・武器の性能・敵の数・得点など)は `src/data/` に置き、名前を付けて使う
+- 調整しうる数値(速さ・時間・爆風の広さ・敵の数など)は `src/data/` に置き、名前を付けて使う
 - コードに直接書いてよいのは、0・1 や配列の添字のように意味が自明なものだけ
 
 ### 通信
 
 - 送るメッセージは判別共用体で定義し、1 か所(`src/net/messages.ts`)にまとめる
 - 送るメッセージは `docs/NETWORK.md` の一覧に従う。一覧にないものを足すときは、先に一覧を直す
-- 誰が決めるかは `docs/ARCHITECTURE.md` に従う
-  - 本人が決めるもの(自分の位置・被弾・敵に当てたこと)は、ホストは確かめずにそのまま受け入れる
-  - ホストが決めるもの(武器の配布・脱出した人・敵レベル・ボスの体力・クリアか失敗か・得点)は、ホストが判定する。これはルールどおりに決めるためで、チート対策ではない
+- 誰が決めるかは `docs/ARCHITECTURE.md` の「通信の分担」に従う(未決定)。決める人から届いた結果は、確かめ直さずに受け入れる
 - チートは防がない。友達同士で遊ぶ前提なので、不正な報告を見つける仕組みは作らない
 
 ## テスト

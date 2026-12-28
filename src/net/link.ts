@@ -1,7 +1,7 @@
 import type { WireMessage } from "./messages";
 
 /**
- * 1 人の相手とのつながり(docs/TESTING.md の Transport)。送る・受け取るだけ。
+ * 1 人の相手とのつながり(docs/TESTING.md の「通信のテスト」)。送る・受け取るだけ。
  * 本番は PeerJS(peer.ts)、テストはメモリの中でつなぐ偽物(memory.ts)
  */
 export type Link = {
