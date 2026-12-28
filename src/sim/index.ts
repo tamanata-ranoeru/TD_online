@@ -1,3 +1,10 @@
+export {
+  bomberInput,
+  bomberWait,
+  keepBombers,
+  placeBomber,
+  type Bomber,
+} from "./bombers";
 export { botInput } from "./bot";
 export { defaultConfig, type SimConfig } from "./config";
 export { worldHash } from "./hash";

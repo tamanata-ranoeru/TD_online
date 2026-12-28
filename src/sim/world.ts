@@ -11,7 +11,11 @@ export const NO_INPUT: PlayerInput = {
   isFireHeld: false,
 };
 
-function createPlayer(id: number, count: number, config: SimConfig): Player {
+export function createPlayer(
+  id: number,
+  count: number,
+  config: SimConfig,
+): Player {
   // 中心を囲んで、外を向いて並ぶ
   const angle = (id / count) * Math.PI * 2 - Math.PI / 2;
   const x =

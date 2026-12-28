@@ -1,10 +1,17 @@
-import { MAX_PLAYERS, TICK_RATE } from "./data";
+import { DEBUG_STAGE, MAX_PLAYERS, TICK_RATE } from "./data";
 import { createRenderer, createScene } from "./render";
 import {
+  bomberInput,
+  bomberWait,
   botInput,
   createWorld,
   defaultConfig,
+  keepBombers,
+  placeBomber,
   step,
+  type Bomber,
+  type PlayerInput,
+  type Player,
   type SimConfig,
   type World,
 } from "./sim";
@@ -30,7 +37,10 @@ let options: StartOptions = {
   fillsWithBots: true,
   rotatesView: true,
   isPractice: false,
+  hasBombers: false,
 };
+/** 試す画面に置いた仲間 */
+let bombers: Bomber[] = [];
 let pending = 0;
 /** 自分が動かす人 */
 const MY_ID = 0;
@@ -50,6 +60,8 @@ const start = (next: StartOptions): void => {
   options = next;
   const count = next.fillsWithBots ? MAX_PLAYERS : 1;
   world = createWorld(Date.now() >>> 0, count, configFor(next));
+  bombers = [];
+  if (next.hasBombers) placeBomber(world, bombers, DEBUG_STAGE.firstBomber);
   screen = "playing";
   pending = 0;
   scene.reset();
@@ -69,6 +81,11 @@ const input = createInput(
     screen = "title";
     scene.reset();
   },
+  () => {
+    const me = world?.players[MY_ID];
+    if (world === null || me === undefined || !options.hasBombers) return;
+    placeBomber(world, bombers, me);
+  },
 );
 
 if (isWatching) start(options);
@@ -81,15 +98,20 @@ document.addEventListener("visibilitychange", () => {
   input.clearPresses();
 });
 
+const inputOf = (current: World, player: Player): PlayerInput => {
+  if (player.id === MY_ID && !isWatching) return input.sample();
+  const bomber = bombers.find(({ playerId }) => playerId === player.id);
+  return bomber === undefined
+    ? botInput(current, player)
+    : bomberInput(current, bomber);
+};
+
 const advance = (current: World): void => {
   step(
     current,
-    current.players.map((player) =>
-      player.id === MY_ID && !isWatching
-        ? input.sample()
-        : botInput(current, player),
-    ),
+    current.players.map((player) => inputOf(current, player)),
   );
+  keepBombers(current, bombers);
   scene.addEvents(current.events, current);
   hud.addEvents(current.events);
 };
@@ -105,10 +127,15 @@ app.ticker.add((ticker) => {
   const elapsed = screen === "paused" ? 0 : ticker.deltaMS / 1000;
   const followId = options.rotatesView && !isWatching ? MY_ID : null;
   scene.draw(world, pending / TICK_MS, elapsed, followId);
+  const current = world;
   hud.update({
     screen,
     world,
     isPractice: options.isPractice,
+    bomberWait:
+      current === null || bombers.length === 0
+        ? null
+        : Math.min(...bombers.map((each) => bomberWait(current, each))),
     isKeyDown: input.isDown,
   });
 });

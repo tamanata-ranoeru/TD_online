@@ -24,12 +24,16 @@ export type StartOptions = {
   fillsWithBots: boolean;
   /** 敵も仲間も出さず、動きだけを試す。時間切れもない */
   isPractice: boolean;
+  /** isPractice のとき、同じ場所で爆発し続ける仲間を置ける */
+  hasBombers: boolean;
 };
 
 export type HudState = {
   screen: Screen;
   world: World | null;
   isPractice: boolean;
+  /** 置いた仲間が次に爆発するまでの tick 数。置いていなければ null */
+  bomberWait: number | null;
   isKeyDown: (code: string) => boolean;
 };
 
@@ -118,6 +122,7 @@ export function createHud(
       fillsWithBots: fill.checked,
       rotatesView: rotates.checked,
       isPractice: false,
+      hasBombers: false,
     });
   });
   const practiceRow = element("div", "button-row", controls);
@@ -127,8 +132,23 @@ export function createHud(
       fillsWithBots: false,
       rotatesView: rotates.checked,
       isPractice: true,
+      hasBombers: false,
     });
   });
+  const bomberRow = element("div", "button-row", controls);
+  const bomber = button(
+    bomberRow,
+    "爆発し続ける仲間を置いて、動きを試す",
+    () => {
+      bomber.blur();
+      onStart({
+        fillsWithBots: false,
+        rotatesView: rotates.checked,
+        isPractice: true,
+        hasBombers: true,
+      });
+    },
+  );
   const note = element("div", "hud-note", controls);
 
   const paused = element("div", "hud-big", overlay, "一時停止中");
@@ -148,20 +168,24 @@ export function createHud(
     reset() {
       feed.replaceChildren();
     },
-    update({ screen, world, isPractice, isKeyDown }) {
+    update({ screen, world, isPractice, bomberWait, isKeyDown }) {
       const isOver = world !== null && world.outcome !== "playing";
       const isTitle = screen === "title";
       timer.hidden = world === null;
-      tower.hidden = world === null || isPractice;
+      tower.hidden = world === null || (isPractice && bomberWait === null);
       if (world !== null) {
         const { hp, isAttacked } = world.tower;
         const percent = Math.ceil((hp / world.config.tower.maxHp) * 100);
-        tower.textContent = `タワー ${String(percent)}%`;
+        tower.textContent = isPractice
+          ? "K で、今いる所に仲間を置く(3 人まで)  Esc で戻る"
+          : `タワー ${String(percent)}%`;
         tower.classList.toggle("is-attacked", isAttacked);
         const left = world.config.match.durationTicks - world.tick;
-        timer.textContent = isPractice
-          ? "Esc で戻る"
-          : String(Math.ceil(left / TICK_RATE));
+        const shown = bomberWait ?? left;
+        timer.textContent =
+          isPractice && bomberWait === null
+            ? "Esc で戻る"
+            : String(Math.ceil(shown / TICK_RATE));
       }
       overlay.hidden = screen === "playing" && !isOver;
       title.hidden = !isTitle;

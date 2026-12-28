@@ -4,6 +4,8 @@ export const KEYS = {
   left: "KeyA",
   right: "KeyD",
   fire: "KeyJ",
+  /** 試す画面で、仲間を置く */
+  place: "KeyK",
 } as const;
 
 const GAME_KEYS = new Set<string>(Object.values(KEYS));
@@ -20,6 +22,7 @@ export function createInput(
   target: Window,
   onConfirm: () => void,
   onCancel: () => void,
+  onPlace: () => void,
 ): Input {
   /** 押している間のキー。後から押したものほど、後ろに並ぶ */
   const down = new Set<string>();
@@ -41,6 +44,10 @@ export function createInput(
     if (!GAME_KEYS.has(event.code) || event.ctrlKey || event.metaKey) return;
     event.preventDefault();
     if (event.repeat) return;
+    if (event.code === KEYS.place) {
+      onPlace();
+      return;
+    }
     pressed.add(event.code);
     down.add(event.code);
   });

@@ -1,4 +1,5 @@
 export { ARENA } from "./arena";
+export { DEBUG_STAGE } from "./debug-stage";
 export { ENEMIES, type EnemyType } from "./enemy";
 export { EXPLOSION, ROLL } from "./explosion";
 export {
