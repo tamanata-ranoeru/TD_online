@@ -23,7 +23,7 @@ export type PlayerStats = {
  * - walking: 歩いている。敵に触れると火が消える
  * - rolling: 転がっている。倒れない
  * - down: 火が消えて動けない
- * - lit: 火がつき直して転がっている。当たるか止まると、爆発して起き上がる
+ * - lit: 仲間の爆風で火がついて、飛ばされている。倒れない。止まった瞬間に誘爆する
  */
 export type PlayerMode = "walking" | "rolling" | "down" | "lit";
 
@@ -41,16 +41,22 @@ export type Player = Body & {
   turning: number;
   /** 爆発のボタンを覚えておく残り時間 */
   buffer: number;
+  /** 爆発の前兆の残り時間。前兆の間でなければ 0 */
+  windup: number;
   /** 今すぐ出せる爆発の数 */
   charges: number;
   /** 続けて爆発できるまでの残り時間 */
   gap: number;
   /** 次の 1 回が溜まるまでの残り時間。満タンなら 0 */
   recharge: number;
+  /** ヒットストップの残り時間。その場で固まり、敵にも爆風にも当たらない */
+  hitstop: number;
   /** 倒れない時間の残り */
   grace: number;
-  /** 火がついてからの時間 */
-  litTicks: number;
+  /** 最後に関わった連鎖の番号。同じ連鎖で 2 回は誘爆しないため。なければ null */
+  chain: number | null;
+  /** 火が消えていたところに、火をつけてくれた仲間。誘爆すると起き上がる。いなければ null */
+  helperId: number | null;
   /** 自分を転がした仲間。しばらく残り、倒れたときに誰のせいかを言う */
   blame: { id: number; ticks: number } | null;
   stats: PlayerStats;

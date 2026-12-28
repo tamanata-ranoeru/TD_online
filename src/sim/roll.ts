@@ -1,3 +1,4 @@
+import { clamp } from "./geometry";
 import type { Player, PlayerInput, World } from "./types";
 import { bounceOffWalls } from "./walls";
 
@@ -13,9 +14,9 @@ export function setVelocity(
   player.vy = Math.sin(angle) * speed;
 }
 
-/** 仲間に転がされる。爆風でも、体当たりでも同じ */
+/** 仲間に転がされる。爆風でも、体当たりでも同じ。火がついていれば、ついたまま */
 export function pushPlayer(world: World, player: Player, byId: number): void {
-  player.mode = "rolling";
+  if (player.mode !== "lit") player.mode = "rolling";
   player.blame = { id: byId, ticks: world.config.player.blameTicks };
 }
 
@@ -34,13 +35,21 @@ function steer(world: World, player: Player, input: PlayerInput): void {
   setVelocity(player, heading + input.turn * steerSpeed, speedOf(player));
 }
 
+/** 飛ばされてから止まるまでの進み具合(0〜1)。ぶつかって遅くなると、その分進む */
+export function flightProgress(world: World, player: Player): number {
+  const { startSpeed, stopSpeed } = world.config.roll;
+  const left =
+    Math.log(speedOf(player) / stopSpeed) / Math.log(startSpeed / stopSpeed);
+  return clamp(1 - left, 0, 1);
+}
+
 /** 転がりを 1 tick 進める。止まる速さまで落ちたら false */
 export function advanceRoll(
   world: World,
   player: Player,
   input: PlayerInput,
 ): boolean {
-  if (player.mode === "rolling") steer(world, player, input);
+  steer(world, player, input);
   player.x += player.vx;
   player.y += player.vy;
   const { keepPerTick, stopSpeed } = world.config.roll;

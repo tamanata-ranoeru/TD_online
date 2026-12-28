@@ -1,6 +1,7 @@
 import { Container, Graphics, type Application } from "pixi.js";
 import { SCREEN_HEIGHT, SCREEN_WIDTH } from "../data";
 import {
+  flightProgress,
   type Body,
   type GameEvent,
   type Player,
@@ -48,6 +49,25 @@ const placeOf = (body: Body, alpha: number): Point => ({
 
 const angleOf = (player: Player, alpha: number): number =>
   player.prevAngle + (player.angle - player.prevAngle) * alpha;
+
+/** 自分の爆発か誘爆の、前兆の進み具合(0〜1)。前兆の間でなければ null */
+function windupOf(world: World, player: Player, alpha: number): number | null {
+  // 固まっている間は、当たったことだけを見せる
+  if (player.hitstop > 0) return null;
+  const { windupTicks } = world.config.explosion;
+  if (player.windup > 0) {
+    return Math.min(1, 1 - (player.windup - alpha) / windupTicks);
+  }
+  return player.mode === "lit" ? flightProgress(world, player) : null;
+}
+
+/** ヒットストップの進み具合(0〜1)。固まっていなければ null */
+function hitstopOf(world: World, player: Player, alpha: number): number | null {
+  if (player.hitstop === 0) return null;
+  const { downTicks, blastTicks } = world.config.hitstop;
+  const total = player.mode === "down" ? downTicks : blastTicks;
+  return Math.min(1, 1 - (player.hitstop - alpha) / total);
+}
 
 export function createScene(app: Application): Scene {
   const root = new Container();
@@ -149,8 +169,8 @@ export function createScene(app: Application): Scene {
     trailWait -= elapsed;
     if (trailWait > 0) return;
     trailWait = TRAIL_GAP;
-    for (const { x, y, id, mode, radius } of world.players) {
-      if (mode !== "rolling" && mode !== "lit") continue;
+    for (const { x, y, id, mode, radius, hitstop } of world.players) {
+      if (hitstop > 0 || (mode !== "rolling" && mode !== "lit")) continue;
       effects.add(0.22, (target, t) => {
         target
           .circle(x, y, radius * (1 - t))
@@ -189,19 +209,22 @@ export function createScene(app: Application): Scene {
     }
   };
 
-  const drawPlayers = (world: World, alpha: number, tilt: number): void => {
-    const drawOne = (player: Player): void => {
+  const drawPlayers = (
+    world: World,
+    players: readonly Player[],
+    alpha: number,
+    tilt: number,
+  ): void => {
+    for (const player of players) {
       drawPlayer(g, player, placeOf(player, alpha), {
         angle: angleOf(player, alpha),
         time,
+        windup: windupOf(world, player, alpha),
+        hitstop: hitstopOf(world, player, alpha),
         explosion: world.config.explosion,
         tilt,
       });
-    };
-    // 倒れた人を下に、動いている人を上に描く
-    world.players.filter(({ mode }) => mode === "down").forEach(drawOne);
-    drawEnemies(world, alpha, tilt);
-    world.players.filter(({ mode }) => mode !== "down").forEach(drawOne);
+    }
   };
 
   return {
@@ -231,8 +254,16 @@ export function createScene(app: Application): Scene {
       const { x, y, rotation, anchor } = camera.update(target, elapsed);
 
       drawArena(world);
-      drawPlayers(world, alpha, rotation);
+      // 倒れた人を敵の下に、動いている人を上に描く。固まっている人は、爆風にも隠さない
+      const isStopped = ({ hitstop }: Player): boolean => hitstop > 0;
+      const moving = world.players.filter((each) => !isStopped(each));
+      const down = moving.filter(({ mode }) => mode === "down");
+      const up = moving.filter(({ mode }) => mode !== "down");
+      drawPlayers(world, down, alpha, rotation);
+      drawEnemies(world, alpha, rotation);
+      drawPlayers(world, up, alpha, rotation);
       effects.draw(g, elapsed, rotation);
+      drawPlayers(world, world.players.filter(isStopped), alpha, rotation);
 
       shake = Math.max(0, shake - SHAKE.decayPerSecond * elapsed);
       root.pivot.set(x, y);

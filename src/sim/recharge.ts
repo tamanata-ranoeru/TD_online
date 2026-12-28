@@ -11,8 +11,7 @@ export const waitTicks = (player: Player): number =>
 export function spendCharge(world: World, player: Player): void {
   const { gapTicks, rechargeTicks } = world.config.explosion;
   player.gap = gapTicks;
-  // 火がつき直したときの爆発は、残りがなくても出る
-  player.charges = Math.max(0, player.charges - 1);
+  player.charges -= 1;
   // 溜まりかけの分は、爆発しても失わない
   if (player.recharge === 0) player.recharge = rechargeTicks;
 }

@@ -2,11 +2,13 @@ import { perSecond, seconds } from "./game-config";
 
 export const EXPLOSION = {
   radius: 40,
+  /** ボタンを押してから爆発するまでの、前兆の長さ。0 なら、押した瞬間に爆発する */
+  windupTicks: seconds(0.15),
   /** ためておける回数 */
   maxCharges: 3,
   /** 1 回分が戻るまでの時間 */
   rechargeTicks: seconds(1.5),
-  /** 続けて爆発するときの、最低の間隔 */
+  /** 続けて爆発するときの、最低の間隔。押した瞬間から数えるので、前兆より長くする */
   gapTicks: seconds(0.25),
 };
 

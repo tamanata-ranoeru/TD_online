@@ -1,5 +1,5 @@
 import { defaultConfig, type SimConfig } from "./config";
-import { touchEnemies, touchFriends, touchLitPlayers } from "./contacts";
+import { touchEnemies, touchFriends } from "./contacts";
 import { updateEnemies } from "./enemies";
 import { updatePlayer } from "./players";
 import { createRng } from "./rng";
@@ -32,11 +32,14 @@ function createPlayer(id: number, count: number, config: SimConfig): Player {
     prevAngle: angle,
     turning: 0,
     buffer: 0,
+    windup: 0,
     charges: config.explosion.maxCharges,
     gap: 0,
     recharge: 0,
+    hitstop: 0,
     grace: 0,
-    litTicks: 0,
+    chain: null,
+    helperId: null,
     blame: null,
     stats: {
       enemiesDowned: 0,
@@ -85,12 +88,14 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   }
   updateEnemies(world);
   touchFriends(world);
-  touchLitPlayers(world);
   touchEnemies(world);
 
-  // 火がつき直して転がっている人がいれば、まだ終わらない
+  // 火がついて飛ばされている人がいれば、まだ終わらない
   if (world.players.every(({ mode }) => mode === "down")) {
-    world.outcome = "lost";
+    // 最後の 1 人が倒されたところを見せてから終わる
+    if (world.players.every(({ hitstop }) => hitstop === 0)) {
+      world.outcome = "lost";
+    }
   } else if (world.tick >= world.config.match.durationTicks) {
     world.outcome = "won";
   }

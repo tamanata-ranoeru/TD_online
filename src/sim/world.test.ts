@@ -29,10 +29,12 @@ function stillWorld(playerCount: number): World {
   config.assist = { bufferTicks: 4 };
   config.explosion = {
     radius: 30,
+    windupTicks: 0,
     maxCharges: 3,
     rechargeTicks: 50,
     gapTicks: 5,
   };
+  config.hitstop = { blastTicks: 0, downTicks: 0 };
   config.roll = {
     startSpeed: 4,
     stopSpeed: 1,
@@ -44,7 +46,6 @@ function stillWorld(playerCount: number): World {
     friendKeep: 0,
     friendMinSpeed: 2,
   };
-  config.rekindle.fuseTicks = 3;
   Object.assign(config.enemies.walker, {
     radius: 5,
     speedStart: 0,
@@ -164,7 +165,7 @@ describe("爆発と転がり", () => {
     put(world, 1, 180, 200);
     step(world, [FIRE]);
     run(world, 3);
-    expect(player(world, 1).mode).toBe("rolling");
+    expect(player(world, 1).mode).toBe("lit");
     expect(player(world, 1).x).toBeLessThan(175);
   });
 
@@ -214,6 +215,181 @@ describe("爆発と転がり", () => {
     expect(kindsOf(run(world, 14))).toContain("clashed");
     expect(player(world, 1).x).toBeGreaterThan(245);
     expect(player(world, 1).x).toBeGreaterThan(player(world, 0).x + 10);
+  });
+});
+
+describe("爆発の前兆", () => {
+  function windupWorld(playerCount: number): World {
+    const world = stillWorld(playerCount);
+    world.config.explosion.windupTicks = 3;
+    put(world, 0, 200, 200);
+    return world;
+  }
+
+  it("押すと回数を使って前兆が始まり、終わると 1 度だけ爆発する", () => {
+    const world = windupWorld(1);
+    expect(kindsOf(run(world, 1, [FIRE]))).not.toContain("exploded");
+    expect(player(world, 0).charges).toBe(2);
+    expect(kindsOf(run(world, 2))).not.toContain("exploded");
+    expect(kindsOf(run(world, 1))).toContain("exploded");
+    expect(kindsOf(run(world, 20))).not.toContain("exploded");
+    expect(player(world, 0).charges).toBe(2);
+  });
+
+  it("前兆の間に回ると、爆発した瞬間の向きへ転がる", () => {
+    const world = windupWorld(1);
+    step(world, [FIRE]);
+    run(world, 3, [TURN_RIGHT]);
+    expect(player(world, 0).mode).toBe("rolling");
+    expect(player(world, 0).vy).toBeGreaterThan(0);
+  });
+
+  it("前兆の間に敵に触れられても倒れず、爆発で倒す", () => {
+    const world = windupWorld(1);
+    step(world, [FIRE]);
+    addEnemy(world, 205, 200);
+    run(world, 3);
+    expect(player(world, 0).mode).toBe("rolling");
+    expect(world.enemies).toHaveLength(0);
+  });
+
+  it("前兆の間に仲間に飛ばされると、飛ばされた先で爆発する", () => {
+    const world = windupWorld(2);
+    put(world, 1, 180, 200, Math.PI);
+    step(world, [{ ...FIRE, isFirePressed: false }, FIRE]);
+    run(world, 1);
+    step(world, [FIRE]);
+    const events = run(world, 3);
+    const mine = events.find(
+      (event) => event.kind === "exploded" && event.playerId === 0,
+    );
+    expect(mine?.x).toBeGreaterThan(200);
+  });
+});
+
+describe("誘爆", () => {
+  const explosionsOf = (events: World["events"], id: number): World["events"] =>
+    events.filter(
+      (event) => event.kind === "exploded" && event.playerId === id,
+    );
+
+  it("飛ばされ終わった瞬間に、回数を使わずに 1 度だけ誘爆する", () => {
+    const world = stillWorld(2);
+    put(world, 0, 100, 200, Math.PI);
+    put(world, 1, 120, 200, Math.PI / 2);
+    step(world, [FIRE]);
+    const friend = player(world, 1);
+    while (friend.mode === "lit") {
+      expect(explosionsOf(world.events, 1)).toHaveLength(0);
+      step(world, []);
+    }
+    expect(explosionsOf(world.events, 1)).toHaveLength(1);
+    expect(friend.x).toBeGreaterThan(160);
+    expect(friend.charges).toBe(3);
+    // 誘爆した後は、自分の向いているほうへ転がる
+    expect(friend.vy).toBeGreaterThan(0);
+    expect(explosionsOf(run(world, 100), 1)).toHaveLength(0);
+  });
+
+  it("誘爆に巻き込まれた仲間も誘爆し、連鎖する", () => {
+    const world = stillWorld(3);
+    put(world, 0, 100, 200, Math.PI);
+    put(world, 1, 120, 200, Math.PI / 2);
+    // 1 が止まるあたりの、体が当たらない所
+    put(world, 2, 180, 180, 0);
+    step(world, [FIRE]);
+    const events = run(world, 100);
+    expect(explosionsOf(events, 1)).toHaveLength(1);
+    expect(explosionsOf(events, 2)).toHaveLength(1);
+  });
+
+  it("同じ連鎖で 2 回目に巻き込まれても、転がるだけで連鎖は終わる", () => {
+    const world = stillWorld(4);
+    world.config.explosion.radius = 1000;
+    for (const { id } of world.players) put(world, id, 150 + id * 30, 200, id);
+    const events = [...run(world, 1, [FIRE]), ...run(world, 300)];
+    for (const { id } of world.players) {
+      expect(explosionsOf(events, id)).toHaveLength(1);
+    }
+  });
+
+  it("飛ばされている間に敵に当たると、倒して遅くなり、早く誘爆する", () => {
+    const flightTicks = (withEnemy: boolean): number => {
+      const world = stillWorld(2);
+      put(world, 0, 100, 200, Math.PI);
+      put(world, 1, 120, 200, 0);
+      if (withEnemy) addEnemy(world, 145, 200);
+      step(world, [FIRE]);
+      let ticks = 0;
+      while (player(world, 1).mode === "lit") {
+        step(world, []);
+        ticks += 1;
+      }
+      expect(world.enemies).toHaveLength(0);
+      return ticks;
+    };
+    expect(flightTicks(true)).toBeLessThan(flightTicks(false));
+  });
+});
+
+describe("ヒットストップ", () => {
+  it("巻き込まれた人だけが固まり、終わると飛んでいく。ほかは止まらない", () => {
+    const world = stillWorld(2);
+    world.config.hitstop.blastTicks = 5;
+    put(world, 0, 200, 200, Math.PI);
+    put(world, 1, 220, 200);
+    step(world, [FIRE]);
+    run(world, 3);
+    expect(player(world, 1).x).toBe(220);
+    expect(player(world, 0).x).toBeLessThan(190);
+    run(world, 5);
+    expect(player(world, 1).x).toBeGreaterThan(225);
+  });
+
+  it("固まっている間は、ほかの爆風も敵も受けない", () => {
+    const world = stillWorld(3);
+    world.config.hitstop.blastTicks = 10;
+    put(world, 0, 200, 200, Math.PI);
+    put(world, 1, 220, 200);
+    put(world, 2, 245, 200, 0);
+    const friend = player(world, 1);
+    step(world, [FIRE]);
+    const { vx, chain } = friend;
+    expect(vx).toBeGreaterThan(0);
+    addEnemy(world, 220, 205);
+    // 反対側からの爆風。受けたら左へ飛ぶ
+    const events = run(world, 1, [TURN_LEFT, TURN_LEFT, FIRE]);
+    expect(kindsOf(events)).toContain("exploded");
+    expect(friend).toMatchObject({ mode: "lit", vx, chain, x: 220 });
+  });
+
+  it("倒された直後は起こせず、終わってからなら起こせる", () => {
+    const world = stillWorld(2);
+    world.config.hitstop.downTicks = 10;
+    put(world, 0, 200, 200, Math.PI);
+    put(world, 1, 220, 200);
+    const enemy = addEnemy(world, 226, 200);
+    step(world, []);
+    const friend = player(world, 1);
+    expect(friend.mode).toBe("down");
+    world.enemies = world.enemies.filter((each) => each !== enemy);
+    step(world, [FIRE]);
+    expect(friend.mode).toBe("down");
+    run(world, 10);
+    put(world, 0, 200, 200, Math.PI);
+    run(world, 1, [FIRE]);
+    expect(friend.mode).toBe("lit");
+  });
+
+  it("最後の 1 人が倒されても、ヒットストップが終わるまでは負けにならない", () => {
+    const world = stillWorld(1);
+    world.config.hitstop.downTicks = 3;
+    addEnemy(world, player(world, 0).x + 6, player(world, 0).y);
+    step(world, []);
+    expect(player(world, 0).mode).toBe("down");
+    expect(world.outcome).toBe("playing");
+    run(world, 3);
+    expect(world.outcome).toBe("lost");
   });
 });
 
@@ -295,7 +471,7 @@ describe("火が消える、つき直す", () => {
     expect(player(world, 0).stats.revives).toBe(1);
   });
 
-  it("転がった先で敵に当たると、そこで爆発して敵を倒す", () => {
+  it("起こされた人が転がった先の敵も倒れる", () => {
     const world = stillWorld(2);
     put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
@@ -307,7 +483,7 @@ describe("火が消える、つき直す", () => {
     expect(player(world, 1).stats.enemiesDowned).toBe(1);
   });
 
-  it("転がった先で別の仲間に当たると、爆発でその人も転がす", () => {
+  it("起こされた人が別の仲間に当たって止まると、誘爆がその人にも移る", () => {
     const world = stillWorld(3);
     put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
@@ -315,7 +491,7 @@ describe("火が消える、つき直す", () => {
     player(world, 1).mode = "down";
     step(world, [FIRE]);
     run(world, 14);
-    expect(player(world, 2).mode).toBe("rolling");
+    expect(player(world, 2).mode).toBe("lit");
     expect(player(world, 2).x).toBeGreaterThan(262);
   });
 
@@ -332,7 +508,7 @@ describe("火が消える、つき直す", () => {
     put(world, 0, 200, 200, Math.PI);
     put(world, 1, 220, 200);
     step(world, [FIRE]);
-    while (player(world, 1).mode === "rolling") step(world, []);
+    while (player(world, 1).mode !== "walking") step(world, []);
     run(world, 3);
     addEnemy(world, player(world, 1).x, 200);
     const events = run(world, 2);

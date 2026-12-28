@@ -11,7 +11,17 @@ export function worldHash(world: World): number {
   mix(["playing", "won", "lost"].indexOf(world.outcome));
   for (const player of world.players) {
     const mode = ["walking", "rolling", "down", "lit"].indexOf(player.mode);
-    [player.x, player.y, player.recharge, player.charges, mode].forEach(mix);
+    const { x, y, recharge, charges, windup } = player;
+    [
+      x,
+      y,
+      recharge,
+      charges,
+      windup,
+      player.hitstop,
+      player.chain ?? -1,
+      mode,
+    ].forEach(mix);
   }
   for (const enemy of world.enemies) [enemy.x, enemy.y].forEach(mix);
   return hash >>> 0;

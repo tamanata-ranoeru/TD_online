@@ -27,7 +27,10 @@ export const ASSIST = {
   bufferTicks: seconds(0.15),
 };
 
-export const REKINDLE = {
-  /** 火がついて転がり始めた直後は、すぐ隣の仲間に当たっても爆発しない */
-  fuseTicks: seconds(0.12),
+/** ヒットストップ。当たった本人だけが固まり、その間は何も受けない。0 なら固まらない */
+export const HITSTOP = {
+  /** 仲間の爆風に巻き込まれたとき */
+  blastTicks: seconds(0.4),
+  /** 敵に倒されたとき */
+  downTicks: seconds(0.4),
 };

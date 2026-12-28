@@ -1,11 +1,10 @@
-import { rekindle } from "./explosion";
+import { endFlight } from "./explosion";
 import { directionTo, distance, isTouching } from "./geometry";
-import { pushPlayer, speedOf, stopRolling } from "./roll";
+import { pushPlayer, speedOf } from "./roll";
 import type { Player, World } from "./types";
 
-/** 火がついていて、自分で動ける */
-export const isUp = (player: Player): boolean =>
-  player.mode === "walking" || player.mode === "rolling";
+/** 火が消えていない */
+export const isUp = (player: Player): boolean => player.mode !== "down";
 
 /** 転がる体で、触れた敵をすべて倒す。1 匹ごとに遅くなる */
 function ramEnemies(world: World, player: Player): void {
@@ -27,6 +26,7 @@ function ramEnemies(world: World, player: Player): void {
 function downPlayer(world: World, player: Player): void {
   const byId = player.blame?.id ?? null;
   player.mode = "down";
+  player.hitstop = world.config.hitstop.downTicks;
   player.buffer = 0;
   player.stats.downs += 1;
   const pusher = byId === null ? undefined : world.players[byId];
@@ -35,16 +35,22 @@ function downPlayer(world: World, player: Player): void {
   world.events.push({ kind: "playerDown", x, y, playerId: player.id, byId });
 }
 
-/** 転がっていれば敵を倒し、歩いていれば火が消える */
+/** 転がっていれば敵を倒し(遅くなって止まれば、火がついた人は誘爆する)、歩いていれば火が消える */
 export function touchEnemies(world: World): void {
   const { hurtInset } = world.config.player;
   for (const player of world.players) {
-    if (player.mode === "rolling") {
+    if (player.hitstop > 0) continue;
+    if (player.mode === "rolling" || player.mode === "lit") {
       ramEnemies(world, player);
       if (speedOf(player) < world.config.roll.stopSpeed) {
-        stopRolling(world, player);
+        endFlight(world, player);
       }
-    } else if (player.mode === "walking" && player.grace === 0) {
+    } else if (
+      player.mode === "walking" &&
+      player.grace === 0 &&
+      // 押したのに爆発する前に倒れる、を作らない
+      player.windup === 0
+    ) {
       const isCaught = world.enemies.some(
         (enemy) =>
           distance(player, enemy) <= player.radius + enemy.radius - hurtInset,
@@ -84,23 +90,13 @@ function clash(world: World, a: Player, b: Player): void {
 }
 
 export function touchFriends(world: World): void {
-  const up = world.players.filter(isUp);
+  const up = world.players.filter(
+    (player) => isUp(player) && player.hitstop === 0,
+  );
   for (const [index, a] of up.entries()) {
     for (const b of up.slice(index + 1)) {
       if (a.mode === "walking" && b.mode === "walking") continue;
       if (isTouching(a, b)) clash(world, a, b);
-    }
-  }
-}
-
-/** 火がつき直した仲間は、敵か味方に当たると爆発する */
-export function touchLitPlayers(world: World): void {
-  const { fuseTicks } = world.config.rekindle;
-  for (const player of world.players) {
-    if (player.mode !== "lit" || player.litTicks < fuseTicks) continue;
-    const others = [...world.players.filter(isUp), ...world.enemies];
-    if (others.some((other) => isTouching(player, other))) {
-      rekindle(world, player);
     }
   }
 }

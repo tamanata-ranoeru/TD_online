@@ -1,7 +1,7 @@
-import { explode, rekindle } from "./explosion";
+import { advanceWindup, endFlight, startWindup } from "./explosion";
 import { lerp } from "./geometry";
 import { canExplode, updateRecharge, waitTicks } from "./recharge";
-import { advanceRoll, stopRolling } from "./roll";
+import { advanceRoll } from "./roll";
 import type { Player, PlayerInput, World } from "./types";
 import { clampToArena, pushOutOfPillars } from "./walls";
 
@@ -36,7 +36,11 @@ function updateFire(world: World, player: Player, input: PlayerInput): void {
       world.events.push({ kind: "fizzled", x, y, playerId: player.id });
     }
   }
-  if (player.buffer > 0 && canExplode(player)) explode(world, player);
+  if (player.windup > 0) {
+    advanceWindup(world, player);
+  } else if (player.buffer > 0 && canExplode(player)) {
+    startWindup(world, player);
+  }
   player.buffer = Math.max(0, player.buffer - 1);
 }
 
@@ -57,17 +61,23 @@ export function updatePlayer(
   updateTimers(world, player);
   // 火が消えている間も向きは選べる。起き上がった瞬間に、狙ったほうへ転がれるように
   updateAngle(world, player, input.turn);
+  // 固まっている間も、向きは選べ、回数は溜まる
+  if (player.hitstop > 0) {
+    player.hitstop -= 1;
+    return;
+  }
   switch (player.mode) {
     case "down":
       return;
     case "lit":
-      player.litTicks += 1;
-      if (!advanceRoll(world, player, input)) rekindle(world, player);
+      // 飛ばされる前に押していた分は、そのまま爆発する
+      if (player.windup > 0) advanceWindup(world, player);
+      if (!advanceRoll(world, player, input)) endFlight(world, player);
       return;
     case "walking":
     case "rolling":
       updateFire(world, player, input);
   }
   if (player.mode === "walking") walk(world, player);
-  else if (!advanceRoll(world, player, input)) stopRolling(world, player);
+  else if (!advanceRoll(world, player, input)) endFlight(world, player);
 }

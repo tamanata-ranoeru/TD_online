@@ -83,7 +83,8 @@ function chooseWalk(
 }
 
 export function botInput(world: World, player: Player): PlayerInput {
-  if (!isUp(player)) return NO_INPUT;
+  // 前兆の間は、狙った向きを保つ
+  if (!isUp(player) || player.windup > 0) return NO_INPUT;
   const friend = nearest(
     player,
     world.players.filter(({ mode }) => mode === "down"),

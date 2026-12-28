@@ -2,6 +2,7 @@ export { botInput } from "./bot";
 export { defaultConfig, type SimConfig } from "./config";
 export { worldHash } from "./hash";
 export { canExplode, waitTicks } from "./recharge";
+export { flightProgress } from "./roll";
 export { createRng, type Rng } from "./rng";
 export type {
   Body,

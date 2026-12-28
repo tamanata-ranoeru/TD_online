@@ -8,5 +8,5 @@ export {
   perSecond,
   seconds,
 } from "./game-config";
-export { ASSIST, MAX_PLAYERS, PLAYER, REKINDLE } from "./player";
+export { ASSIST, HITSTOP, MAX_PLAYERS, PLAYER } from "./player";
 export { MATCH, WAVE } from "./wave";
