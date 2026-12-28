@@ -1,4 +1,4 @@
-import { angleBetween, clamp } from "./geometry";
+import { clamp } from "./geometry";
 import type { Player, PlayerInput, World } from "./types";
 import { bounceOffWalls } from "./walls";
 
@@ -12,13 +12,6 @@ export function setVelocity(
 ): void {
   player.vx = Math.cos(angle) * speed;
   player.vy = Math.sin(angle) * speed;
-}
-
-/** 体を、飛んでいる方向へ向ける。何周も回って見えないよう、近いほうへ回す */
-export function faceFlight(player: Player): void {
-  if (speedOf(player) === 0) return;
-  const heading = Math.atan2(player.vy, player.vx);
-  player.angle += angleBetween(player.angle, heading);
 }
 
 /** 仲間に転がされる。爆風でも、体当たりでも同じ。火がついていれば、ついたまま */

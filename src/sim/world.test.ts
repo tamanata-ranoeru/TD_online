@@ -422,32 +422,9 @@ describe("誘爆", () => {
     expect(explosionsOf(world.events, 1)).toHaveLength(1);
     expect(friend.x).toBeGreaterThan(160);
     expect(friend.charges).toBe(3);
-    // 前に向いていたほう(下)ではなく、飛んできた方向へそのまま転がる
-    expect(friend.vx).toBeGreaterThan(0);
-    expect(friend.vy).toBeCloseTo(0);
+    // 誘爆した後は、自分の向いているほうへ転がる
+    expect(friend.vy).toBeGreaterThan(0);
     expect(explosionsOf(run(world, 100), 1)).toHaveLength(0);
-  });
-
-  it("飛ばされた瞬間に体が飛ぶ方向を向き、回るキーで曲げた方向へ誘爆する", () => {
-    const world = stillWorld(2);
-    put(world, 0, 100, 200, Math.PI);
-    put(world, 1, 120, 200, Math.PI / 2);
-    step(world, [FIRE]);
-    const friend = player(world, 1);
-    expect(friend.angle).toBeCloseTo(0);
-    while (friend.mode === "lit") step(world, [TURN_RIGHT, TURN_RIGHT]);
-    expect(friend.angle).toBeGreaterThan(0.2);
-    expect(Math.atan2(friend.vy, friend.vx)).toBeCloseTo(friend.angle);
-  });
-
-  it("壁で跳ね返ったら、跳ね返った後の方向へ誘爆する", () => {
-    const world = stillWorld(2);
-    put(world, 0, 350, 200, Math.PI);
-    put(world, 1, 370, 200, 0);
-    step(world, [FIRE]);
-    const friend = player(world, 1);
-    while (friend.mode === "lit") step(world, []);
-    expect(friend.vx).toBeLessThan(0);
   });
 
   it("誘爆の爆風は、自分の爆発より遠くまで届く", () => {
