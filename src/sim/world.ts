@@ -1,5 +1,5 @@
 import { defaultConfig, type SimConfig } from "./config";
-import { touchEnemies, touchFriends } from "./contacts";
+import { touchEnemies, touchFriends, touchTower } from "./contacts";
 import { updateEnemies } from "./enemies";
 import { updatePlayer } from "./players";
 import { createRng } from "./rng";
@@ -65,6 +65,7 @@ export function createWorld(
       createPlayer(id, playerCount, config),
     ),
     enemies: [],
+    tower: { hp: config.tower.maxHp, isAttacked: false },
     nextWave: planWave({ config, rng }, config.wave.firstTick),
     nextId: 0,
     events: [],
@@ -89,7 +90,12 @@ export function step(world: World, inputs: readonly PlayerInput[]): void {
   updateEnemies(world);
   touchFriends(world);
   touchEnemies(world);
+  touchTower(world);
 
+  if (world.tower.hp === 0) {
+    world.outcome = "lost";
+    return;
+  }
   // 火がついて飛ばされている人がいれば、まだ終わらない
   if (world.players.every(({ mode }) => mode === "down")) {
     // 最後の 1 人が倒されたところを見せてから終わる

@@ -12,7 +12,7 @@ const TURN_LEFT: PlayerInput = {
 };
 const TURN_RIGHT: PlayerInput = { ...TURN_LEFT, turn: 1 };
 
-/** 群れが出ず、敵も人も歩かず、柱のない世界。数値はテストの中で決める */
+/** 群れが出ず、敵も人も歩かず、柱もタワーも届かない世界。数値はテストの中で決める */
 function stillWorld(playerCount: number): World {
   const config = defaultConfig();
   config.arena = { width: 400, height: 400, wall: 0, pillars: [] };
@@ -51,6 +51,15 @@ function stillWorld(playerCount: number): World {
     radius: 5,
     speedStart: 0,
     speedEnd: 0,
+  });
+  Object.assign(config.tower, {
+    x: -1000,
+    y: -1000,
+    radius: 10,
+    maxHp: 10,
+    damagePerEnemy: 1,
+    reach: 1,
+    lureDistance: 50,
   });
   config.wave.firstTick = 1e9;
   config.match.durationTicks = 1000;
@@ -535,6 +544,64 @@ describe("火が消える、つき直す", () => {
       expect.objectContaining({ kind: "playerDown", playerId: 1, byId: 0 }),
     );
     expect(player(world, 0).stats.friendsDowned).toBe(1);
+  });
+});
+
+describe("タワー", () => {
+  function towerWorld(): World {
+    const world = stillWorld(1);
+    Object.assign(world.config.tower, { x: 200, y: 200 });
+    Object.assign(world.config.enemies.walker, { speedStart: 1, speedEnd: 1 });
+    return world;
+  }
+
+  it("敵はタワーへ向かい、近くに人がいれば、その人に釣られる", () => {
+    const world = towerWorld();
+    const enemy = addEnemy(world, 300, 200);
+    put(world, 0, 300, 260);
+    run(world, 5);
+    expect(enemy.x).toBeCloseTo(295);
+    expect(enemy.y).toBeCloseTo(200);
+    put(world, 0, 295, 240);
+    run(world, 5);
+    expect(enemy.x).toBeCloseTo(295);
+    expect(enemy.y).toBeCloseTo(205);
+  });
+
+  it("火が消えた人には釣られない", () => {
+    const world = towerWorld();
+    const enemy = addEnemy(world, 300, 200);
+    put(world, 0, 300, 230);
+    Object.assign(player(world, 0), { mode: "down", hitstop: 100 });
+    run(world, 5);
+    expect(enemy.x).toBeCloseTo(295);
+  });
+
+  it("届いた敵の数だけ削られ、敵を倒すと止まる", () => {
+    const world = towerWorld();
+    addEnemy(world, 215, 200);
+    addEnemy(world, 185, 200);
+    run(world, 2);
+    expect(world.tower).toEqual({ hp: 6, isAttacked: true });
+    world.enemies = [];
+    run(world, 2);
+    expect(world.tower).toEqual({ hp: 6, isAttacked: false });
+  });
+
+  it("壊されたら、火がついた人がいても負け", () => {
+    const world = towerWorld();
+    addEnemy(world, 215, 200);
+    expect(kindsOf(run(world, 10))).toContain("towerDown");
+    expect(world.outcome).toBe("lost");
+    expect(player(world, 0).mode).toBe("walking");
+  });
+
+  it("爆風では削られず、転がって当たると跳ね返る", () => {
+    const world = towerWorld();
+    put(world, 0, 175, 200);
+    expect(kindsOf(run(world, 5, [FIRE]))).toContain("bounced");
+    expect(player(world, 0).vx).toBeLessThan(0);
+    expect(world.tower.hp).toBe(10);
   });
 });
 

@@ -9,6 +9,7 @@ export function worldHash(world: World): number {
   };
   mix(world.tick);
   mix(["playing", "won", "lost"].indexOf(world.outcome));
+  mix(world.tower.hp);
   for (const player of world.players) {
     const mode = ["walking", "rolling", "down", "lit"].indexOf(player.mode);
     const { x, y, recharge, charges, windup } = player;

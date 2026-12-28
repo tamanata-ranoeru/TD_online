@@ -60,6 +60,18 @@ export function touchEnemies(world: World): void {
   }
 }
 
+/** タワーに届いた敵が、少しずつ削る */
+export function touchTower(world: World): void {
+  const { tower } = world;
+  const { x, y, radius, reach, damagePerEnemy } = world.config.tower;
+  const attackers = world.enemies.filter(
+    (enemy) => distance(enemy, { x, y }) <= radius + enemy.radius + reach,
+  ).length;
+  tower.isAttacked = attackers > 0;
+  tower.hp = Math.max(0, tower.hp - attackers * damagePerEnemy);
+  if (tower.hp === 0) world.events.push({ kind: "towerDown", x, y });
+}
+
 /** ビリヤードの玉のように、ぶつかった向きの速さを渡し合う */
 function clash(world: World, a: Player, b: Player): void {
   const out = directionTo(a, b, { x: 1, y: 0 });

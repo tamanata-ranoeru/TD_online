@@ -9,7 +9,16 @@ import {
   type World,
 } from "../sim";
 import { createCamera } from "./camera";
-import { ENEMY, FLAME, FLAME_CORE, FLOOR, WALL, colorOf } from "./colors";
+import {
+  ENEMY,
+  FLAME,
+  FLAME_CORE,
+  FLOOR,
+  HURT,
+  TOWER,
+  WALL,
+  colorOf,
+} from "./colors";
 import { createEffects } from "./effects";
 import { drawPlayer } from "./player";
 import { uprightBox } from "./shapes";
@@ -156,6 +165,11 @@ export function createScene(app: Application): Scene {
         effects.addBurst(x, y, colorOf(event.playerId), 18, 36);
         effects.addPopup("ぎゃっ", x, y, colorOf(event.playerId), 10);
         return;
+      case "towerDown":
+        shake = SHAKE.max;
+        effects.addBurst(x, y, TOWER, 40, 90);
+        addRing(event, HURT, 14, 90, 0.6);
+        return;
       case "lit":
         addRing(event, colorOf(event.byId), 20, 6, 0.2);
         return;
@@ -195,6 +209,31 @@ export function createScene(app: Application): Scene {
       color: 0xff4040,
       alpha: 0.35 + beat * 0.35,
     });
+  };
+
+  /** 削られている間は、赤く点滅して震える。残りは上の棒で見せる */
+  const drawTower = (world: World, tilt: number): void => {
+    const { hp, isAttacked } = world.tower;
+    if (hp === 0) return;
+    const { x, y, radius, maxHp } = world.config.tower;
+    const isHurt = isAttacked && world.outcome === "playing";
+    const beat = isHurt ? Math.sin(time * 30) : 0;
+    const at = { x: x + beat, y };
+    g.circle(at.x, at.y, radius)
+      .fill(beat > 0 ? HURT : TOWER)
+      .stroke({ color: 0x6b5f4a, width: 2 });
+    uprightBox(g, at, -5, -5, 10, 10, tilt).fill(0x6b5f4a);
+    const width = 32;
+    uprightBox(g, at, -width / 2, -radius - 9, width, 4, tilt).fill(0x101010);
+    uprightBox(
+      g,
+      at,
+      -width / 2,
+      -radius - 9,
+      (width * hp) / maxHp,
+      4,
+      tilt,
+    ).fill(isHurt ? HURT : 0x6be36b);
   };
 
   const drawEnemies = (world: World, alpha: number, tilt: number): void => {
@@ -254,6 +293,7 @@ export function createScene(app: Application): Scene {
       const { x, y, rotation, anchor } = camera.update(target, elapsed);
 
       drawArena(world);
+      drawTower(world, rotation);
       // 倒れた人を敵の下に、動いている人を上に描く。固まっている人は、爆風にも隠さない
       const isStopped = ({ hitstop }: Player): boolean => hitstop > 0;
       const moving = world.players.filter((each) => !isStopped(each));

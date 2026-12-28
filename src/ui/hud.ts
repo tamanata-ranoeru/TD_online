@@ -70,16 +70,18 @@ export function createHud(
   onStart: (options: StartOptions) => void,
 ): Hud {
   const timer = element("div", "hud-timer", root);
+  const tower = element("div", "hud-tower", root);
   const feed = element("div", "hud-feed", root);
   const overlay = element("div", "hud-overlay", root);
 
   const title = element("div", "", overlay);
-  element("div", "hud-big", title, "2 分間、生き残れ");
+  element("div", "hud-big", title, "2 分間、タワーを守れ");
   const rules = [
     "いつも前へ歩く。回って狙い、ボタンで自分が爆発して、向いているほうへ転がる。敵は爆風でも体当たりでも倒せる",
     "転がっている間は無敵。敵を倒すたび遅くなり、転がり終わって触られると火が消える",
     "爆発は 3 回までためられ、時間で 1 回ずつ戻る。使い切ると逃げ切れない",
-    "火が消えた仲間は、爆風で転がすと爆発して起きる。全員消えたら終わり",
+    "火が消えた仲間は、爆風で転がすと爆発して起きる",
+    "敵は真ん中のタワーへ向かい、近くの人には釣られる。タワーが壊れるか、全員の火が消えたら終わり",
   ];
   element("div", "hud-rules", title, rules.join("\n"));
   const keyTable = element("div", "hud-keys", title);
@@ -149,7 +151,12 @@ export function createHud(
       const isOver = world !== null && world.outcome !== "playing";
       const isTitle = screen === "title";
       timer.hidden = world === null;
+      tower.hidden = world === null || isPractice;
       if (world !== null) {
+        const { hp, isAttacked } = world.tower;
+        const percent = Math.ceil((hp / world.config.tower.maxHp) * 100);
+        tower.textContent = `タワー ${String(percent)}%`;
+        tower.classList.toggle("is-attacked", isAttacked);
         const left = world.config.match.durationTicks - world.tick;
         timer.textContent = isPractice
           ? "Esc で戻る"
@@ -163,8 +170,11 @@ export function createHud(
       note.textContent = isOver ? "Enter でもう 1 回" : "";
       if (isOver) {
         const lasted = String(Math.floor(world.tick / TICK_RATE));
+        const cause = world.tower.hp === 0 ? "タワーが壊された" : "全滅";
         resultTitle.textContent =
-          world.outcome === "won" ? "生き残った!" : `全滅… ${lasted} 秒もった`;
+          world.outcome === "won"
+            ? "守りきった!"
+            : `${cause}… ${lasted} 秒もった`;
         resultTable.textContent = describeResult(world);
       }
       if (isTitle) {

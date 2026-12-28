@@ -67,6 +67,13 @@ export type Enemy = Body & {
   type: EnemyType;
 };
 
+/** 守るタワー。場所と大きさは config.tower にある */
+export type Tower = {
+  hp: number;
+  /** この tick に敵に削られたか */
+  isAttacked: boolean;
+};
+
 /** 次の群れ。x, y は画面の端の、現れる場所 */
 export type NextWave = Point & { tick: number };
 
@@ -93,6 +100,7 @@ export type GameEvent = Point &
     | { kind: "enemyDown"; byId: number }
     /** byId は、群れへ転がした仲間。いなければ null */
     | { kind: "playerDown"; playerId: number; byId: number | null }
+    | { kind: "towerDown" }
     | { kind: "lit"; playerId: number; byId: number }
     | { kind: "revived"; playerId: number; byId: number }
   );
@@ -106,6 +114,7 @@ export type World = {
   outcome: Outcome;
   players: Player[];
   enemies: Enemy[];
+  tower: Tower;
   nextWave: NextWave;
   nextId: number;
   /** この tick に起きたこと。描画と表示が読む */

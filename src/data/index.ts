@@ -9,4 +9,5 @@ export {
   seconds,
 } from "./game-config";
 export { ASSIST, HITSTOP, MAX_PLAYERS, PLAYER } from "./player";
+export { TOWER } from "./tower";
 export { MATCH, WAVE } from "./wave";

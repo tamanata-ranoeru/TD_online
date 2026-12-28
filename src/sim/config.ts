@@ -7,6 +7,7 @@ import {
   MATCH,
   PLAYER,
   ROLL,
+  TOWER,
   WAVE,
 } from "../data";
 
@@ -20,6 +21,7 @@ const DEFAULT_CONFIG = {
   enemies: ENEMIES,
   wave: WAVE,
   match: MATCH,
+  tower: TOWER,
 };
 
 /** 世界を作るときの数値。テストでは本番の値に頼らないよう差し替える */

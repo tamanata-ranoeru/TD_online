@@ -37,13 +37,13 @@ const countEnemies = (world: World, at: Point, radius: number): number =>
 const toward = (from: Point, target: Point): number =>
   angleTo({ x: target.x - from.x, y: target.y - from.y });
 
-/** 敵がほどよくいて、壁の外でないほうへ転がる。火の消えた仲間がいれば、そちらを優先する */
+/** 敵がほどよくいて、壁の外でないほうへ転がる。急ぐ行き先があれば、そちらを優先する */
 function chooseRoll(
   world: World,
   player: Player,
-  friend: Point | null,
+  urgent: Point | null,
 ): number {
-  if (friend !== null) return toward(player, friend);
+  if (urgent !== null) return toward(player, urgent);
   const { width, height } = world.config.arena;
   let best = player.angle;
   let bestScore = -Infinity;
@@ -68,13 +68,13 @@ function chooseRoll(
 function chooseWalk(
   world: World,
   player: Player,
-  friend: Point | null,
+  urgent: Point | null,
 ): number | null {
   const enemy = nearest(player, world.enemies);
   if (enemy !== null && distance(player, enemy) < BOT.dangerDistance) {
     return toward(enemy, player);
   }
-  if (friend !== null) return toward(player, friend);
+  if (urgent !== null) return toward(player, urgent);
   const { width, height } = world.config.arena;
   const center = { x: width / 2, y: height / 2 };
   return distance(player, center) > BOT.restDistance
@@ -94,13 +94,20 @@ export function botInput(world: World, player: Player): PlayerInput {
   const enemy = nearest(player, world.enemies);
   const isPanicking =
     enemy !== null && distance(player, enemy) < BOT.panicDistance;
+  const { tower } = world.config;
+  const { isAttacked } = world.tower;
+  const isAtTower = distance(player, tower) < radius;
+  // 倒れた仲間がいなければ、削られているタワーへ戻る
+  const urgent = friend ?? (isAttacked && !isAtTower ? tower : null);
+  // タワーのそばでは、少なくても倒す
+  const wantedKills = isAttacked && isAtTower ? 1 : BOT.wantedKills;
   const isWorthIt =
-    countEnemies(world, player, radius) >= BOT.wantedKills || friend !== null;
+    countEnemies(world, player, radius) >= wantedKills || urgent !== null;
 
   const wantsRoll = canExplode(player) && (isWorthIt || isPanicking);
   const goal = wantsRoll
-    ? chooseRoll(world, player, friend)
-    : chooseWalk(world, player, friend);
+    ? chooseRoll(world, player, urgent)
+    : chooseWalk(world, player, urgent);
   if (goal === null) return NO_INPUT;
   const off = angleBetween(player.angle, goal);
   const isAimed = Math.abs(off) < BOT.goTolerance;

@@ -18,12 +18,15 @@ function separate(a: Enemy, b: Enemy): void {
   b.y -= (out.y * overlap) / 2;
 }
 
-/** いちばん近い、火のついている人へ向かう */
+/** タワーへ向かう。近くに火のついている人がいれば、いちばん近い人に釣られる */
 export function updateEnemies(world: World): void {
+  const { tower } = world.config;
   const targets = world.players.filter(isUp);
   for (const enemy of world.enemies) {
-    const target = nearest(enemy, targets);
-    if (target === null) continue;
+    const player = nearest(enemy, targets);
+    const isLured =
+      player !== null && distance(enemy, player) < tower.lureDistance;
+    const target = isLured ? player : tower;
     const { speedStart, speedEnd } = world.config.enemies[enemy.type];
     const speed = lerp(speedStart, speedEnd, progress(world));
     const toward = directionTo(enemy, target, { x: 1, y: 0 });

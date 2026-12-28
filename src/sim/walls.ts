@@ -1,5 +1,5 @@
 import { clamp, directionTo, distance } from "./geometry";
-import type { Body, Player, World } from "./types";
+import type { Body, Player, Point, World } from "./types";
 
 /** 壁の内側に収める */
 export function clampToArena(world: World, body: Body): void {
@@ -9,9 +9,15 @@ export function clampToArena(world: World, body: Body): void {
   body.y = clamp(body.y, min, height - min);
 }
 
-/** 柱にめり込んだ分を押し出す */
+/** 通れない丸いもの。柱と、守るタワー */
+const obstaclesOf = (world: World): (Point & { radius: number })[] => [
+  ...world.config.arena.pillars,
+  world.config.tower,
+];
+
+/** 柱やタワーにめり込んだ分を押し出す */
 export function pushOutOfPillars(world: World, body: Body): void {
-  for (const pillar of world.config.arena.pillars) {
+  for (const pillar of obstaclesOf(world)) {
     const overlap = pillar.radius + body.radius - distance(pillar, body);
     if (overlap <= 0) continue;
     const out = directionTo(pillar, body, { x: 1, y: 0 });
@@ -20,9 +26,9 @@ export function pushOutOfPillars(world: World, body: Body): void {
   }
 }
 
-/** 壁と柱で跳ね返す。跳ね返ったら true */
+/** 壁・柱・タワーで跳ね返す。跳ね返ったら true */
 export function bounceOffWalls(world: World, body: Player): boolean {
-  const { width, height, wall, pillars } = world.config.arena;
+  const { width, height, wall } = world.config.arena;
   const { wallKeep } = world.config.roll;
   const min = wall + body.radius;
   let hasBounced = false;
@@ -34,7 +40,7 @@ export function bounceOffWalls(world: World, body: Player): boolean {
     body.vy = -body.vy;
     hasBounced = true;
   }
-  for (const pillar of pillars) {
+  for (const pillar of obstaclesOf(world)) {
     if (distance(pillar, body) >= pillar.radius + body.radius) continue;
     const out = directionTo(pillar, body, { x: 1, y: 0 });
     const inward = body.vx * out.x + body.vy * out.y;
